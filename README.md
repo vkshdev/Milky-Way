@@ -1,12 +1,9 @@
-# Milky Way Galaxy **[Live](https://vkshdev.github.io/Milky-Way/)**
+# Milky Way Galaxy **[Live*](https://vkshdev.github.io/Milky-Way/)**
 
 
 A real-time simulation of the Milky Way Galaxy and the Solar System.  
-Explore 100,000 light-years of space, from planetary orbits around the Sun to the realistic accretion disk of Sagittarius A*.
 
 ---
-
-![Milky Way Galaxy Simulator Preview](./public/screenshot/shot_1.png)
 
 
 ## Controls & Hotkeys
