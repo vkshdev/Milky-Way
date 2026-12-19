@@ -39,6 +39,7 @@ export const BODY_ORDER: readonly string[] = [
   "saturn",
   "uranus",
   "neptune",
+  "pluto",
   "sun"
 ];
 
@@ -495,5 +496,5 @@ export const HERO_ORBIT_LAYOUT: Record<string, HeroPlacement> = {
   Saturn: { angleRad: -0.06, orbitRadius: 109.7, radius: 2.60, inclination: 0.04 },
   Uranus: { angleRad: -0.34, orbitRadius: 220.8, radius: 1.48, inclination: 0.02 },
   Neptune: { angleRad: 0.12, orbitRadius: 346.2, radius: 1.42, inclination: 0.03 },
-  Pluto: { angleRad: -0.58, orbitRadius: 378.0, radius: 0.56, inclination: 0.24 }
+  Pluto: { angleRad: -0.58, orbitRadius: 378.0, radius: 0.34, inclination: 0.24 }
 };

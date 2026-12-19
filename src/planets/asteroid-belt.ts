@@ -14,20 +14,20 @@ export interface AsteroidBeltInstance {
  * not flat circles or dots.
  */
 function createAsteroidGeometry(seed = 707): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1.0, 1);
+  // Detail 0 (20 tris) + flatShading gives rugged rocky facets at 4x lower GPU cost
+  const geo = new THREE.IcosahedronGeometry(1.0, 0);
   const pos = geo.attributes.position;
-  const rng = mulberry32(seed);
   const v = new THREE.Vector3();
 
   for (let i = 0; i < pos.count; i += 1) {
     v.fromBufferAttribute(pos, i);
-    // Deterministic displacement per vertex direction so seams stay closed
+    // Strictly position-based displacement so shared corners stay watertight
     const hash = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719 + seed) * 43758.5453;
     const n = hash - Math.floor(hash);
-    const scale = 0.72 + n * 0.42 + (rng() * 0.04);
+    const scale = 0.72 + n * 0.46;
     v.multiplyScalar(scale);
     // Slight asteroid flattening
-    v.y *= 0.82;
+    v.y *= 0.80;
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals();
@@ -92,10 +92,10 @@ function createBelt(options: BeltOptions): AsteroidBeltInstance {
 
   const mat = new THREE.PointsMaterial({
     map: options.starSprite,
-    size: options.name === "KuiperBelt" ? 0.95 : 0.72,
+    size: options.name === "KuiperBelt" ? 0.60 : 0.50,
     sizeAttenuation: true,
     transparent: true,
-    opacity: options.dustOpacity ?? 0.72,
+    opacity: options.dustOpacity ?? 0.82,
     vertexColors: true,
     depthWrite: false
   });
@@ -108,7 +108,8 @@ function createBelt(options: BeltOptions): AsteroidBeltInstance {
   const rockMat = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     roughness: 0.92,
-    metalness: 0.08
+    metalness: 0.08,
+    flatShading: true
   });
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   const dummy = new THREE.Object3D();
@@ -171,13 +172,13 @@ export function createAsteroidBelt(
     starSprite,
     innerRadius,
     outerRadius,
-    dustCount: 3400,
-    rockCount: 520,
-    baseRockSize: 0.36,
-    rockTintHex: "#bfa892",
-    dustOpacity: 0.72,
+    dustCount: 14000,
+    rockCount: 3000,
+    baseRockSize: 0.17,
+    rockTintHex: "#c9b39d",
+    dustOpacity: 0.90,
     rotationSpeed: 0.036,
-    verticalSpread: 1.5,
+    verticalSpread: 1.9,
     name: "MainAsteroidBelt",
     bodyKey: "belt-inner",
     seed: 9001
@@ -196,13 +197,13 @@ export function createKuiperBelt(
     starSprite,
     innerRadius,
     outerRadius,
-    dustCount: 3000,
-    rockCount: 380,
-    baseRockSize: 0.85,
-    rockTintHex: "#9fb5cc",
-    dustOpacity: 0.56,
+    dustCount: 12000,
+    rockCount: 2200,
+    baseRockSize: 0.28,
+    rockTintHex: "#abc2db",
+    dustOpacity: 0.82,
     rotationSpeed: 0.014,
-    verticalSpread: 5.5,
+    verticalSpread: 6.5,
     name: "KuiperBelt",
     bodyKey: "belt-outer",
     seed: 9777

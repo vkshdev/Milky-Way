@@ -88,9 +88,9 @@ const MOON_CATALOG: Record<string, PlanetMoonCatalog> = {
   },
   pluto: {
     heroes: [
-      { name: "Charon", radius: 0.24, orbitRadius: 1.45, speed: 0.65, inclination: 0.12, phase: 0.6, color: "#a49c96", roughness: 0.9, hasOrbitLine: true }
+      { name: "Charon", radius: 0.15, orbitRadius: 0.88, speed: 0.65, inclination: 0.12, phase: 0.6, color: "#a49c96", roughness: 0.9, hasOrbitLine: true }
     ],
-    minorSwarm: { count: 4, innerRadius: 2.1, outerRadius: 3.1, speed: 0.28, color: "#c2cad4" }
+    minorSwarm: { count: 4, innerRadius: 1.35, outerRadius: 2.05, speed: 0.28, color: "#c2cad4" }
   }
 };
 
@@ -171,7 +171,7 @@ export function createPlanetMoons(
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.PointsMaterial({
       map: starSprite,
-      size: 0.36,
+      size: 0.18,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0.72,

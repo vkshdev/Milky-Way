@@ -412,6 +412,7 @@ export function createGravityGridMaterial(maxRadius = 405.0): THREE.ShaderMateri
       uWellColor: { value: new THREE.Color("#d4d8e0") },
       uMaxRadius: { value: maxRadius },
       uOpacity: { value: 0.42 },
+      uLinearTarget: { value: 1.0 },
       uSunPos: { value: new THREE.Vector2(0, 0) },
       uJupiterPos: { value: new THREE.Vector2(50, -35) },
       uSaturnPos: { value: new THREE.Vector2(109, -6) },
@@ -469,6 +470,7 @@ export function createGravityGridMaterial(maxRadius = 405.0): THREE.ShaderMateri
       uniform vec3 uWellColor;
       uniform float uMaxRadius;
       uniform float uOpacity;
+      uniform float uLinearTarget;
 
       in vec2 vWorldXZ;
       in float vDepth;
@@ -497,12 +499,18 @@ export function createGravityGridMaterial(maxRadius = 405.0): THREE.ShaderMateri
         float outerFade = 1.0 - smoothstep(uMaxRadius * 0.76, uMaxRadius, r);
         float innerCut = smoothstep(0.8, 2.2, r);
 
-        // Soft pale light-blue in flat space, gently brighter along the Sun & Jupiter/Saturn wells
+        // Soft uniform grey in flat space, gently brighter along the Sun & Jupiter/Saturn wells
         vec3 col = mix(uColor, uWellColor, clamp(vDepth * 1.15, 0.0, 1.0));
         float wellBoost = 0.68 + vDepth * 0.62;
         float alpha = clamp(weave * outerFade * innerCut * wellBoost * uOpacity, 0.0, 0.68);
 
         if (alpha < 0.005) discard;
+
+        // Match LOW mode's subtle dark-grey faded look when MEDIUM/HIGH route through HalfFloat EffectComposer + OutputPass
+        if (uLinearTarget > 0.5) {
+          col = pow(max(col, vec3(0.0001)), vec3(2.2));
+          alpha = pow(max(alpha, 0.0001), 1.65);
+        }
         fragColor = vec4(col, alpha);
       }
     `,
