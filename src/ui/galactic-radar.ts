@@ -66,13 +66,13 @@ export class GalacticRadar {
       vig.addColorStop(1, "rgba(4, 7, 14, 0.85)");
       bctx.fillStyle = vig;
       bctx.fillRect(0, 0, w, h);
-      bctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-      bctx.lineWidth = 1;
+      bctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+      bctx.lineWidth = 1.2;
       bctx.beginPath();
-      bctx.moveTo(cx, 8);
-      bctx.lineTo(cx, h - 8);
-      bctx.moveTo(8, cy);
-      bctx.lineTo(w - 8, cy);
+      bctx.moveTo(cx, 6);
+      bctx.lineTo(cx, h - 6);
+      bctx.moveTo(6, cy);
+      bctx.lineTo(w - 6, cy);
       bctx.stroke();
     }
     this.cachedBaseCanvas = base;
@@ -114,11 +114,11 @@ export class GalacticRadar {
     const coneLen = 28;
     const coneHalf = 0.36;
     const coneGrad = ctx.createRadialGradient(camPxX, camPxY, 2, camPxX, camPxY, coneLen);
-    coneGrad.addColorStop(0, "rgba(255, 255, 255, 0.34)");
-    coneGrad.addColorStop(1, "rgba(255, 255, 255, 0.03)");
+    coneGrad.addColorStop(0, "rgba(255, 255, 255, 0.36)");
+    coneGrad.addColorStop(1, "rgba(255, 255, 255, 0.04)");
     ctx.fillStyle = coneGrad;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(camPxX, camPxY);
     ctx.arc(camPxX, camPxY, coneLen, viewAngle - coneHalf, viewAngle + coneHalf);
@@ -131,37 +131,37 @@ export class GalacticRadar {
     const corePulse = 1 + Math.sin(elapsed * 2.4) * 0.14;
     ctx.fillStyle = "#fff5d8";
     ctx.beginPath();
-    ctx.arc(cx, cy, 2.4 * corePulse, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 3.2 * corePulse, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(cx + 3, cy - 3);
-    ctx.lineTo(cx + 26, cy - 32);
+    ctx.lineTo(cx + 22, cy - 26);
     ctx.stroke();
 
-    ctx.font = '600 10px "Share Tech Mono", monospace';
+    ctx.font = '600 18px "Share Tech Mono", monospace';
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
-    ctx.fillText("Sgr A*", cx + 28, cy - 30);
+    ctx.fillText("Sgr A*", cx + 25, cy - 23);
 
     // Sol bright dot + halo + hairline leader callout
-    ctx.strokeStyle = "rgba(255, 215, 135, 0.65)";
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = "rgba(255, 215, 135, 0.72)";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(solPxX, solPxY, 5.2, 0, Math.PI * 2);
+    ctx.arc(solPxX, solPxY, 6.8, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(solPxX, solPxY, 2.6, 0, Math.PI * 2);
+    ctx.arc(solPxX, solPxY, 3.3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
     ctx.beginPath();
-    ctx.moveTo(solPxX + 4, solPxY + 4);
-    ctx.lineTo(solPxX + 18, solPxY + 20);
+    ctx.moveTo(solPxX + 5, solPxY + 5);
+    ctx.lineTo(solPxX + 18, solPxY + 19);
     ctx.stroke();
     ctx.fillStyle = "#f4f4f6";
     ctx.fillText("Sol", solPxX + 21, solPxY + 23);

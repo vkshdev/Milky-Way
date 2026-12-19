@@ -325,8 +325,8 @@
 
 .planet-orb-btn {
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: 21px;
+  height: 21px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 50%;
@@ -350,8 +350,8 @@
 
 .planet-orb-sphere {
   position: relative;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   display: block;
   box-shadow: inset -3px -2px 5px rgba(0, 0, 0, 0.55);
@@ -372,29 +372,29 @@
 /* ================= Top-Right: Galactic Radar ================= */
 .galactic-radar-container {
   position: absolute;
-  top: 20px;
-  right: 20px;
-  width: 198px;
-  padding: 10px 10px 10px;
+  top: 12px;
+  right: 12px;
+  width: 158px;
+  padding: 8px 8px 8px;
   z-index: 90;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .radar-header {
   display: flex;
   justify-content: center;
   align-items: center;
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
   color: var(--hud-white);
-  padding-bottom: 2px;
+  padding-bottom: 1px;
 }
 
 #galactic-radar-canvas {
-  width: 178px;
-  height: 178px;
+  width: 140px;
+  height: 140px;
   border-radius: 5px;
   background: #03060e;
   border: 1px solid rgba(255, 255, 255, 0.12);
