@@ -11,22 +11,22 @@ export interface PerformanceConfig {
 
 export const PERFORMANCE_TIERS: Record<PerformanceTier, PerformanceConfig> = {
   HIGH: {
-    starCount: 150000,
-    maxPixelRatio: 1.8,
+    starCount: 75000,
+    maxPixelRatio: 1.6,
     shadows: true,
     bloomQuality: 1.0
   },
   MEDIUM: {
-    starCount: 80000,
-    maxPixelRatio: 1.4,
+    starCount: 42000,
+    maxPixelRatio: 1.25,
     shadows: false,
     bloomQuality: 0.75
   },
   LOW: {
-    starCount: 40000,
+    starCount: 20000,
     maxPixelRatio: 1.0,
     shadows: false,
-    bloomQuality: 0.5
+    bloomQuality: 0.0
   }
 };
 
@@ -59,12 +59,12 @@ export class PerformanceManager {
     const cores = navigator.hardwareConcurrency ?? 4;
     const deviceMemory = (navigator as any).deviceMemory ?? 4;
 
-    if (isMobile || cores <= 4 || deviceMemory < 4) {
-      return "MEDIUM";
-    }
-
     if (cores <= 2 || deviceMemory < 2) {
       return "LOW";
+    }
+
+    if (isMobile || cores <= 4 || deviceMemory < 4) {
+      return "MEDIUM";
     }
 
     return "HIGH";

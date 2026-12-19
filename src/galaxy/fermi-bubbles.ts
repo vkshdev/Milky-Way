@@ -45,7 +45,7 @@ const FERMI_BUBBLE_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec3 viewDir = normalize(uCameraPosition - vWorldPosition);
     float fresnel = 1.0 - abs(dot(viewDir, vNormal));
-    float edgeLimb = pow(fresnel, 2.2);
+    float edgeLimb = pow(max(fresnel, 0.0001), 2.2);
 
     float verticalMask = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.85, 1.0, vUv.y));
     float shimmer = 0.88 + 0.12 * sin(uTime * 1.8 + vWorldPosition.y * 0.05);

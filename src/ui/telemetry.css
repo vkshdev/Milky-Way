@@ -1,49 +1,442 @@
-/* Telemetry and Aerospace HUD Styling - Paper White and Gray Aesthetic */
+/* Aerospace Frosted-Glass HUD — Exact Match to Approved Reference Views */
 
 :root {
-  --hud-bg: rgba(12, 14, 20, 0.45);
+  --hud-bg: rgba(9, 13, 21, 0.56);
+  --hud-bg-pill: rgba(9, 12, 20, 0.62);
   --hud-bg-hover: rgba(255, 255, 255, 0.14);
-  --hud-border: rgba(255, 255, 255, 0.20);
-  --hud-border-active: #ffffff;
+  --hud-border: rgba(255, 255, 255, 0.16);
+  --hud-border-strong: rgba(255, 255, 255, 0.72);
   --hud-white: #f4f4f6;
   --hud-white-bright: #ffffff;
-  --hud-white-glow: rgba(255, 255, 255, 0.35);
-  --hud-gray: #a1a1aa;
-  --hud-gray-dark: #71717a;
-  --hud-amber: #f4f4f6;
-  --hud-amber-bright: #ffffff;
-  --hud-amber-glow: rgba(255, 255, 255, 0.35);
-  --hud-lime: #f4f4f6;
-  --hud-cyan: #f4f4f6;
-  --hud-magenta: #d4d4d8;
-  --hud-text: #f4f4f6;
-  --hud-text-dim: #a1a1aa;
-  --hud-font: "Share Tech Mono", "Space Mono", "JetBrains Mono", Consolas, monospace;
+  --hud-gray: #9ca3af;
+  --hud-gray-dim: #71717a;
+  --hud-font-display: "Inter", "Segoe UI", system-ui, sans-serif;
+  --hud-font-mono: "Share Tech Mono", "Space Mono", "JetBrains Mono", Consolas, monospace;
+}
+
+.hud-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateX(-14px);
 }
 
 .hud-panel {
   background: var(--hud-bg);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(11px);
+  -webkit-backdrop-filter: blur(11px);
   border: 1px solid var(--hud-border);
-  border-radius: 6px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(255, 255, 255, 0.04);
-  font-family: var(--hud-font);
-  color: var(--hud-text);
-  text-shadow: none;
+  border-radius: 10px;
+  box-shadow:
+    0 12px 38px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--hud-font-mono);
+  color: var(--hud-white);
   pointer-events: auto;
   user-select: none;
 }
 
-.telemetry-nav-top,
+/* ================= 3D-Projected Labels & Reticle ================= */
+.scene-labels-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  overflow: hidden;
+}
+
+.scene-labels-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scene-labels-html {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene-label-btn {
+  position: absolute;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  color: rgba(244, 246, 250, 0.92);
+  font-family: var(--hud-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s ease, transform 0.18s ease;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.scene-label-btn:hover,
+.scene-label-btn.selected {
+  color: #ffffff;
+}
+
+.scene-label-btn .lbl-main {
+  display: block;
+}
+
+.scene-label-btn .lbl-sub {
+  display: block;
+  font-size: 10px;
+  color: rgba(255, 224, 168, 0.92);
+  letter-spacing: 0.08em;
+}
+
+.scene-label-btn.is-sol-beacon .lbl-main {
+  color: #ffe6b8;
+  font-weight: 600;
+}
+
+/* Crisp 4-corner white target bracket reticle around selected planet */
+.target-reticle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.target-reticle .ret-c {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(255, 255, 255, 0.88);
+  border-style: solid;
+  border-width: 0;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
+}
+
+.target-reticle .ret-tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.target-reticle .ret-tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.target-reticle .ret-bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.target-reticle .ret-br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+
+/* ================= Left Edge: Planet Inspector Card ================= */
+.target-inspector-card {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 266px;
+  max-height: calc(100vh - 88px);
+  padding: 18px 18px 14px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 0.32s ease, transform 0.32s ease;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.target-inspector-card::-webkit-scrollbar {
+  display: none;
+}
+
+.inspector-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inspector-title {
+  margin: 0;
+  font-family: var(--hud-font-display);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.08;
+  color: var(--hud-white-bright);
+}
+
+.inspector-subtitle {
+  margin: 0;
+  font-family: var(--hud-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--hud-gray);
+}
+
+.inspector-portrait-wrap {
+  position: relative;
+  width: 186px;
+  height: 186px;
+  margin: 4px auto 2px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(12, 16, 26, 0.92) 60%, rgba(4, 6, 12, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.8), 0 0 22px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.inspector-portrait-wrap:hover {
+  border-color: rgba(255, 255, 255, 0.82);
+  transform: scale(1.015);
+}
+
+#inspector-preview-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.inspector-compare {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  align-items: end;
+  gap: 8px;
+  padding: 4px 2px 0;
+}
+
+.compare-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.compare-orb-box {
+  position: relative;
+  height: 58px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.compare-orb {
+  border-radius: 50%;
+  display: block;
+  box-shadow: inset -6px -4px 12px rgba(0, 0, 0, 0.65), 0 0 8px rgba(255, 255, 255, 0.08);
+}
+
+.compare-ring {
+  position: absolute;
+  border: 3px solid rgba(235, 217, 178, 0.78);
+  border-radius: 50%;
+  transform: rotate(-16deg);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.compare-label {
+  font-size: 9.5px;
+  letter-spacing: 0.09em;
+  color: rgba(244, 244, 246, 0.86);
+  text-align: center;
+  white-space: pre-line;
+  line-height: 1.22;
+}
+
+.inspector-divider {
+  border: none;
+  height: 1px;
+  margin: 0;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.inspector-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  row-gap: 10px;
+  column-gap: 12px;
+}
+
+.metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-label {
+  font-size: 9px;
+  letter-spacing: 0.11em;
+  color: var(--hud-gray);
+}
+
+.metric-value {
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  color: var(--hud-white-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-composition {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.comp-bar-track {
+  display: flex;
+  width: 100%;
+  height: 9px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  gap: 2px;
+}
+
+.comp-seg {
+  display: block;
+  height: 100%;
+  transition: width 0.35s ease, background 0.35s ease;
+}
+
+.comp-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: rgba(244, 244, 246, 0.92);
+}
+
+.inspector-caption {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.48;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.inspector-orb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.planet-orb-btn {
+  position: relative;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.planet-orb-btn:hover {
+  transform: scale(1.16);
+}
+
+.planet-orb-btn.active {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.52);
+  transform: scale(1.18);
+}
+
+.planet-orb-sphere {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: block;
+  box-shadow: inset -3px -2px 5px rgba(0, 0, 0, 0.55);
+}
+
+.planet-orb-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 6px;
+  border: 1.5px solid rgba(235, 217, 178, 0.85);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotate(-18deg);
+  pointer-events: none;
+}
+
+/* ================= Top-Right: Galactic Radar ================= */
+.galactic-radar-container {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 158px;
+  padding: 8px 8px 8px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.radar-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--hud-white);
+  padding-bottom: 1px;
+}
+
+#galactic-radar-canvas {
+  width: 140px;
+  height: 140px;
+  border-radius: 5px;
+  background: #03060e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: crosshair;
+  display: block;
+}
+
+/* ================= Bottom-Left Telemetry Pill ================= */
+.telemetry-footer-status {
+  position: absolute;
+  bottom: 18px;
+  left: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: var(--hud-bg-pill);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: rgba(244, 244, 246, 0.92);
+  pointer-events: none;
+  z-index: 90;
+  white-space: nowrap;
+}
+
+#hud-perf {
+  color: var(--hud-white-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================= Bottom-Right Control Pill ================= */
 .telemetry-nav-bottom {
   position: absolute;
-  bottom: 14px;
-  right: 14px;
+  bottom: 18px;
+  right: 20px;
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 14px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--hud-bg-pill);
   font-size: 11px;
   z-index: 100;
 }
@@ -52,23 +445,28 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  letter-spacing: 0.9px;
+  letter-spacing: 0.1em;
   color: var(--hud-white-bright);
+  white-space: nowrap;
 }
 
 .telemetry-pulse-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--hud-white);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
-  animation: telemetry-pulse 2s infinite ease-in-out;
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  animation: telemetry-pulse 2.2s infinite ease-in-out;
 }
 
 @keyframes telemetry-pulse {
-  0%, 100% { opacity: 0.5; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.2); box-shadow: 0 0 14px rgba(255, 255, 255, 0.95); }
+  0%, 100% { opacity: 0.65; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.18); box-shadow: 0 0 14px rgba(255, 255, 255, 1); }
+}
+
+.telemetry-separator {
+  color: rgba(255, 255, 255, 0.28);
+  font-weight: 300;
 }
 
 .telemetry-btn-group {
@@ -78,150 +476,72 @@
 }
 
 .telemetry-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: var(--hud-text);
-  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(244, 244, 246, 0.78);
+  padding: 4px 10px;
   font-family: inherit;
   font-size: 11px;
-  letter-spacing: 0.8px;
-  border-radius: 3px;
+  letter-spacing: 0.06em;
+  border-radius: 4px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
+  white-space: nowrap;
 }
 
 .telemetry-btn:hover {
   background: var(--hud-bg-hover);
-  border-color: rgba(255, 255, 255, 0.45);
   color: #ffffff;
 }
 
 .telemetry-btn.active {
-  background: rgba(255, 255, 255, 0.20);
-  border-color: var(--hud-white-bright);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--hud-border-strong);
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.18);
 }
 
 .telemetry-btn-small {
   padding: 4px 8px;
-  font-size: 10px;
+  font-size: 10.5px;
 }
 
-.galactic-radar-container {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 190px;
-  padding: 10px;
-  z-index: 90;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.radar-header {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 10px;
-  letter-spacing: 0.9px;
-  color: var(--hud-white);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-  padding-bottom: 4px;
-}
-
-#galactic-radar-canvas {
-  width: 170px;
-  height: 170px;
-  border-radius: 4px;
-  background: rgba(8, 10, 14, 0.40);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  cursor: crosshair;
-}
-
-.telemetry-footer-status {
-  position: absolute;
-  bottom: 14px;
-  left: 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 16px;
-  font-size: 10px;
-  letter-spacing: 0.8px;
-  color: var(--hud-text);
-  pointer-events: none;
-  z-index: 90;
-  white-space: nowrap;
-}
-
-.telemetry-separator {
-  color: rgba(255, 255, 255, 0.25);
-  font-weight: 300;
-}
-
-#hud-perf {
-  color: var(--hud-white-bright);
-  font-variant-numeric: tabular-nums;
-}
-
-.github-star-btn {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  font-size: 11px;
-  letter-spacing: 0.8px;
-  text-decoration: none;
-  z-index: 100;
-  transition: all 0.2s ease;
-  color: var(--hud-text);
-  cursor: pointer;
-}
-
-.github-star-btn:hover {
-  background: var(--hud-bg-hover);
-  border-color: rgba(255, 255, 255, 0.45);
-  color: #ffffff;
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.2);
-  transform: translateY(-1px);
-}
-
-.github-star-btn .github-icon {
-  fill: currentColor;
-  flex-shrink: 0;
-}
-
-.github-star-btn .github-star-icon {
-  color: #fbbf24;
-  font-size: 12px;
-  line-height: 1;
+/* ================= Responsive ================= */
+@media (max-width: 1100px) {
+  .target-inspector-card {
+    width: 236px;
+    padding: 14px;
+  }
+  .inspector-portrait-wrap {
+    width: 148px;
+    height: 148px;
+  }
 }
 
 @media (max-width: 768px) {
-  .github-star-btn {
+  .target-inspector-card {
     top: 8px;
     left: 8px;
-    padding: 5px 10px;
-    font-size: 10px;
-    gap: 6px;
+    width: 205px;
+    padding: 10px;
+    gap: 7px;
   }
-  .galactic-radar-container {
-    display: none;
+  .inspector-portrait-wrap {
+    width: 112px;
+    height: 112px;
   }
-  .telemetry-nav-top,
-  .telemetry-nav-bottom {
-    font-size: 10px;
-    gap: 6px;
-    padding: 5px 8px;
-    bottom: 8px;
-    right: 8px;
-  }
+  .galactic-radar-container,
   .telemetry-footer-status {
     display: none;
+  }
+  .telemetry-nav-bottom {
+    bottom: 8px;
+    right: 8px;
+    left: 8px;
+    justify-content: center;
+    padding: 5px 10px;
+    gap: 6px;
+    font-size: 10px;
+    overflow-x: auto;
   }
 }

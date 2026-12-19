@@ -8,20 +8,25 @@ import {
   generateBulgePoint,
   type SpiralArmConfig
 } from "./galaxy-math.ts";
+import type { GalaxyTextureSet } from "./galaxy-texture.ts";
 
 export interface GalaxyOptions {
   starCount?: number;
   scaleFactor?: number;
+  textures: GalaxyTextureSet;
 }
 
 export interface GalaxyStarsInstance {
+  group: THREE.Group;
   mesh: THREE.Points;
+  discMesh: THREE.Mesh;
   material: THREE.ShaderMaterial;
   geometry: THREE.BufferGeometry;
   scaleFactor: number;
   update: (elapsed: number) => void;
   setSpectralMode: (mode: number) => void;
   setOpacity: (opacity: number) => void;
+  setDiscIntensity: (intensity: number) => void;
   setDrawCount: (count: number) => void;
 }
 
@@ -35,7 +40,6 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
   uniform float uScaleFactor;
 
   varying vec4 vStellarParams;
-  varying vec3 vWorldPosition;
   varying float vRadius;
   varying float vInfallFade;
 
@@ -44,7 +48,7 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
     vRadius = aOrbitalParams.x;
 
     float omega = aOrbitalParams.y;
-    float currentAngle = omega * uTime * 0.05;
+    float currentAngle = omega * uTime * 0.032;
 
     float cosAngle = cos(currentAngle);
     float sinAngle = sin(currentAngle);
@@ -56,7 +60,7 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
     );
 
     const float R_HORIZON = 0.064;
-    const float R_CAPTURE = 0.95;
+    const float R_CAPTURE = 0.85;
     float r0 = length(position.xz);
 
     float infallFade = 1.0;
@@ -64,49 +68,27 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
 
     if (r0 < R_CAPTURE) {
       float seed = fract(sin(dot(position.xyz, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-      float infallSpeed = 0.016;
-
       float normR = clamp((r0 - R_HORIZON) / (R_CAPTURE - R_HORIZON), 0.0, 1.0);
-      float cycle = fract(normR - uTime * infallSpeed + seed);
-
-      float inRadius = R_HORIZON + pow(cycle, 1.15) * (R_CAPTURE - R_HORIZON);
-
+      float cycle = fract(normR - uTime * 0.012 + seed);
+      float inRadius = R_HORIZON + pow(max(cycle, 0.0001), 1.15) * (R_CAPTURE - R_HORIZON);
       float theta0 = atan(position.z, position.x);
-      float frameDragging = 0.09 / max(inRadius, R_HORIZON);
-      float spiralWinding = (1.0 - cycle) * 11.5 + frameDragging * 1.5;
-      float infallAngle = theta0 + uTime * (0.035 + frameDragging * 0.08) + spiralWinding;
-
+      float infallAngle = theta0 + uTime * 0.03 + (1.0 - cycle) * 8.0;
       float tidalSquash = smoothstep(R_HORIZON, R_CAPTURE * 0.7, inRadius);
-      float inY = position.y * tidalSquash;
-
-      vec3 infallingPos = vec3(
-        inRadius * cos(infallAngle),
-        inY,
-        inRadius * sin(infallAngle)
-      );
-
-      float blendWeight = smoothstep(R_CAPTURE, R_CAPTURE * 0.15, r0);
+      vec3 infallingPos = vec3(inRadius * cos(infallAngle), position.y * tidalSquash, inRadius * sin(infallAngle));
+      float blendWeight = smoothstep(R_CAPTURE, R_CAPTURE * 0.2, r0);
       finalPosKpc = mix(normalRotated, infallingPos, blendWeight);
-
-      infallFade = mix(1.0, smoothstep(0.0, 0.07, cycle) * smoothstep(1.0, 0.93, cycle), blendWeight);
-
-      float tidalHeat = (1.0 - cycle) * blendWeight;
-      vStellarParams.x = mix(aStellarParams.x, max(aStellarParams.x, 32000.0), tidalHeat * 0.85);
-      vStellarParams.y = aStellarParams.y * (1.0 + tidalHeat * 2.2);
-      vStellarParams.z = aStellarParams.z * (1.0 + tidalHeat * 0.6);
+      infallFade = mix(1.0, smoothstep(0.0, 0.08, cycle) * smoothstep(1.0, 0.92, cycle), blendWeight);
     }
 
     vInfallFade = infallFade;
 
     vec3 worldPos = finalPosKpc * uScaleFactor;
-    vWorldPosition = worldPos;
-
     vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float viewDist = max(0.1, -mvPosition.z);
-    float pointSize = (vStellarParams.z * uSizeScale * uPixelRatio * 380.0) / viewDist;
-    gl_PointSize = clamp(pointSize, 1.0, 48.0);
+    float viewDist = max(1.0, -mvPosition.z);
+    float pointSize = (vStellarParams.z * uSizeScale * uPixelRatio * 290.0) / viewDist;
+    gl_PointSize = clamp(pointSize, 1.0, 3.6);
   }
 `;
 
@@ -121,100 +103,110 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
   uniform int uSpectralMode;
 
   varying vec4 vStellarParams;
-  varying vec3 vWorldPosition;
   varying float vRadius;
   varying float vInfallFade;
 
   vec3 blackbodyColor(float kelvin) {
-    float t = clamp(kelvin, 2000.0, 45000.0) / 100.0;
+    float t = clamp(kelvin, 2200.0, 42000.0) / 100.0;
     vec3 color;
-
-    if (t <= 66.0) {
-      color.r = 1.0;
-    } else {
-      color.r = clamp(pow((t - 60.0) / 100.0, -0.1332) * 1.29, 0.0, 1.0);
-    }
-
-    if (t <= 66.0) {
-      color.g = clamp(99.47 * log(t) - 161.12, 0.0, 255.0) / 255.0;
-    } else {
-      color.g = clamp(288.12 * pow(t - 60.0, -0.0755), 0.0, 255.0) / 255.0;
-    }
-
-    if (t >= 66.0) {
-      color.b = 1.0;
-    } else if (t <= 19.0) {
-      color.b = 0.0;
-    } else {
-      color.b = clamp(138.52 * log(t - 10.0) - 305.04, 0.0, 255.0) / 255.0;
-    }
-
+    color.r = t <= 66.0 ? 1.0 : clamp(pow((t - 60.0) / 100.0, -0.1332) * 1.29, 0.0, 1.0);
+    color.g = t <= 66.0
+      ? clamp(99.47 * log(t) - 161.12, 0.0, 255.0) / 255.0
+      : clamp(288.12 * pow(t - 60.0, -0.0755), 0.0, 255.0) / 255.0;
+    if (t >= 66.0) color.b = 1.0;
+    else if (t <= 19.0) color.b = 0.0;
+    else color.b = clamp(138.52 * log(t - 10.0) - 305.04, 0.0, 255.0) / 255.0;
     return color;
   }
 
   void main() {
     vec2 coord = gl_PointCoord - vec2(0.5);
     float distSq = dot(coord, coord);
-    if (distSq > 0.25) {
-      discard;
-    }
+    if (distSq > 0.25) discard;
 
-    float coreFalloff = exp(-24.0 * distSq);
-    float haloFalloff = exp(-6.0 * sqrt(distSq));
-    float alpha = (coreFalloff * 0.75 + haloFalloff * 0.25) * uOpacity * vInfallFade;
+    float core = exp(-58.0 * distSq);
+    float halo = exp(-20.0 * sqrt(distSq));
+    float alpha = (core * 0.92 + halo * 0.10) * uOpacity * vInfallFade;
 
     float temperature = vStellarParams.x;
     float luminosity = vStellarParams.y;
     vec3 starColor = blackbodyColor(temperature);
 
     if (uSpectralMode == 1) {
-      float irBoost = clamp(6000.0 / max(temperature, 1500.0), 0.5, 2.5);
-      starColor = mix(vec3(0.9, 0.4, 0.1), vec3(1.0, 0.9, 0.7), smoothstep(2000.0, 8000.0, temperature)) * irBoost;
+      starColor = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.90, 0.65), smoothstep(2200.0, 9000.0, temperature));
     } else if (uSpectralMode == 2) {
-      float coreProximity = 1.0 - smoothstep(0.0, 6.0, vRadius);
-      vec3 synchrotronColor = mix(vec3(0.0, 0.8, 1.0), vec3(0.9, 0.1, 0.8), coreProximity);
-      starColor = mix(starColor * 0.4, synchrotronColor, 0.7 + coreProximity * 0.3);
+      float coreProx = 1.0 - smoothstep(0.0, 6.0, vRadius);
+      starColor = mix(vec3(0.08, 0.84, 1.0), vec3(0.95, 0.22, 0.85), coreProx);
     }
 
-    float lumBoost = clamp(log2(luminosity + 1.0) * 0.35, 0.9, 2.2);
-    vec3 finalRgb = starColor * lumBoost;
-
-    gl_FragColor = vec4(finalRgb, alpha);
+    float lumBoost = clamp(0.68 + log2(luminosity + 1.0) * 0.26, 0.72, 1.55);
+    gl_FragColor = vec4(starColor * lumBoost, alpha * 0.85);
   }
 `;
 
-export function createMilkyWayStars(options: GalaxyOptions = {}): GalaxyStarsInstance {
+export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance {
   const starCount = options.starCount ?? 150000;
   const scaleFactor = options.scaleFactor ?? 50.0;
+  const group = new THREE.Group();
+  group.name = "MilkyWayGalaxy";
 
+  // 1. Lush volumetric barred spiral galaxy disc texture aligned seamlessly with particle arms
+  const discDiameter = GALACTIC_CONSTANTS.GALAXY_RADIUS * scaleFactor * 2.18;
+  const discMat = new THREE.MeshBasicMaterial({
+    map: options.textures.visible,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide
+  });
+  const discMesh = new THREE.Mesh(new THREE.PlaneGeometry(discDiameter, discDiameter), discMat);
+  discMesh.rotation.x = -Math.PI * 0.5;
+  discMesh.position.y = -0.5;
+  group.add(discMesh);
+
+  // Subtle warm volumetric central bulge haze plane so core glows richly in 3D overview
+  const bulgeGlowMat = new THREE.MeshBasicMaterial({
+    map: options.textures.coronaSprite,
+    color: new THREE.Color("#ffdca4"),
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide
+  });
+  const bulgePlane = new THREE.Mesh(new THREE.PlaneGeometry(scaleFactor * 8.2, scaleFactor * 5.4), bulgeGlowMat);
+  bulgePlane.rotation.x = -Math.PI * 0.5;
+  bulgePlane.rotation.z = -0.42;
+  bulgePlane.position.y = 0.6;
+  group.add(bulgePlane);
+
+  // 2. 150,000 pinpoint OBAFGKM stars in a single draw call
   const positions = new Float32Array(starCount * 3);
   const stellarParams = new Float32Array(starCount * 4);
   const orbitalParams = new Float32Array(starCount * 2);
 
   let index = 0;
 
-  const bulgeCount = Math.floor(starCount * 0.3);
+  const bulgeCount = Math.floor(starCount * 0.28);
   for (let i = 0; i < bulgeCount; i += 1) {
     const pt = generateBulgePoint();
     positions[index * 3] = pt.x;
-    positions[index * 3 + 1] = pt.y;
+    positions[index * 3 + 1] = pt.y * 0.72;
     positions[index * 3 + 2] = pt.z;
 
     const stellar = sampleStellarType();
-    const bulgeTemp = 3600 + Math.random() * 2200;
-
-    stellarParams[index * 4] = bulgeTemp;
-    stellarParams[index * 4 + 1] = stellar.luminosity * 0.9;
-    stellarParams[index * 4 + 2] = stellar.baseSize * 1.05;
+    stellarParams[index * 4] = 3500 + Math.random() * 2400;
+    stellarParams[index * 4 + 1] = stellar.luminosity * 0.78;
+    stellarParams[index * 4 + 2] = stellar.baseSize * 0.82;
     stellarParams[index * 4 + 3] = 0.0;
 
     orbitalParams[index * 2] = pt.radius;
     orbitalParams[index * 2 + 1] = calculateGalacticOrbitalVelocity(pt.radius);
-
     index += 1;
   }
 
-  const armCount = Math.floor(starCount * 0.6);
+  const armCount = Math.floor(starCount * 0.60);
   const totalArmWeight = SPIRAL_ARMS.reduce((sum, arm) => sum + arm.weight, 0);
 
   for (let i = 0; i < armCount; i += 1) {
@@ -229,56 +221,50 @@ export function createMilkyWayStars(options: GalaxyOptions = {}): GalaxyStarsIns
       }
     }
 
-    const progress = Math.pow(Math.random(), 0.85);
+    const progress = Math.pow(Math.random(), 0.88);
     const pt = generateSpiralArmPoint(selectedArm, progress);
 
+    // Match arm chirality/orientation of procedural galaxy-texture.ts
     positions[index * 3] = pt.x;
-    positions[index * 3 + 1] = pt.y;
+    positions[index * 3 + 1] = pt.y * 0.55;
     positions[index * 3 + 2] = pt.z;
 
     const stellar = sampleStellarType();
     let temp = stellar.temperature;
-    if (Math.random() < 0.08 && pt.radius > 3.0) {
-      temp = 12000 + Math.random() * 25000;
+    if (Math.random() < 0.22 && pt.radius > 2.8) {
+      temp = 10500 + Math.random() * 22000;
     }
 
     stellarParams[index * 4] = temp;
     stellarParams[index * 4 + 1] = stellar.luminosity;
-    stellarParams[index * 4 + 2] = stellar.baseSize;
+    stellarParams[index * 4 + 2] = stellar.baseSize * (Math.random() < 0.04 ? 1.55 : 0.78);
     stellarParams[index * 4 + 3] = 1.0;
 
     orbitalParams[index * 2] = pt.radius;
     orbitalParams[index * 2 + 1] = calculateGalacticOrbitalVelocity(pt.radius);
-
     index += 1;
   }
 
   while (index < starCount) {
-    const isHalo = Math.random() < 0.35;
+    const isHalo = Math.random() < 0.3;
     const r = isHalo
-      ? 2.0 + Math.random() * (GALACTIC_CONSTANTS.GALAXY_RADIUS * 1.2)
+      ? 2.0 + Math.random() * (GALACTIC_CONSTANTS.GALAXY_RADIUS * 1.25)
       : 1.5 + Math.random() * GALACTIC_CONSTANTS.GALAXY_RADIUS;
 
     const theta = Math.random() * Math.PI * 2.0;
-    const scaleHeight = isHalo ? 3.5 : GALACTIC_CONSTANTS.DISC_SCALE_HEIGHT_THICK;
-    const y = (Math.random() + Math.random() - 1.0) * scaleHeight;
-
-    const x = r * Math.cos(theta);
-    const z = r * Math.sin(theta);
-
-    positions[index * 3] = x;
-    positions[index * 3 + 1] = y;
-    positions[index * 3 + 2] = z;
+    const scaleHeight = isHalo ? 2.8 : GALACTIC_CONSTANTS.DISC_SCALE_HEIGHT_THICK * 0.65;
+    positions[index * 3] = r * Math.cos(theta);
+    positions[index * 3 + 1] = (Math.random() + Math.random() - 1.0) * scaleHeight;
+    positions[index * 3 + 2] = r * Math.sin(theta);
 
     const stellar = sampleStellarType();
     stellarParams[index * 4] = stellar.temperature;
-    stellarParams[index * 4 + 1] = stellar.luminosity * 0.7;
-    stellarParams[index * 4 + 2] = stellar.baseSize * 0.85;
+    stellarParams[index * 4 + 1] = stellar.luminosity * 0.62;
+    stellarParams[index * 4 + 2] = stellar.baseSize * 0.7;
     stellarParams[index * 4 + 3] = isHalo ? 2.0 : 1.5;
 
     orbitalParams[index * 2] = r;
     orbitalParams[index * 2 + 1] = calculateGalacticOrbitalVelocity(r);
-
     index += 1;
   }
 
@@ -292,10 +278,10 @@ export function createMilkyWayStars(options: GalaxyOptions = {}): GalaxyStarsIns
     fragmentShader: GALAXY_FRAGMENT_SHADER,
     uniforms: {
       uTime: { value: 0.0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2.0) },
-      uSizeScale: { value: 1.0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2.0) },
+      uSizeScale: { value: scaleFactor / 50.0 },
       uScaleFactor: { value: scaleFactor },
-      uOpacity: { value: 1.0 },
+      uOpacity: { value: 0.92 },
       uSpectralMode: { value: 0 }
     },
     transparent: true,
@@ -305,20 +291,43 @@ export function createMilkyWayStars(options: GalaxyOptions = {}): GalaxyStarsIns
 
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
+  group.add(points);
+
+  let currentDiscOpacity = 0.94;
 
   return {
+    group,
     mesh: points,
+    discMesh,
     material,
     geometry,
     scaleFactor,
     update: (elapsed: number) => {
       material.uniforms.uTime.value = elapsed;
+      discMesh.rotation.z = -elapsed * 0.0022;
+      bulgePlane.rotation.z = -0.42 - elapsed * 0.001;
     },
     setSpectralMode: (mode: number) => {
       material.uniforms.uSpectralMode.value = mode;
+      if (mode === 1) {
+        discMat.map = options.textures.infrared;
+        bulgeGlowMat.color.set("#ff9b42");
+      } else if (mode === 2) {
+        discMat.map = options.textures.radio;
+        bulgeGlowMat.color.set("#7c4dff");
+      } else {
+        discMat.map = options.textures.visible;
+        bulgeGlowMat.color.set("#ffdca4");
+      }
+      discMat.needsUpdate = true;
     },
     setOpacity: (opacity: number) => {
       material.uniforms.uOpacity.value = opacity;
+    },
+    setDiscIntensity: (intensity: number) => {
+      currentDiscOpacity = intensity;
+      discMat.opacity = currentDiscOpacity;
+      bulgeGlowMat.opacity = currentDiscOpacity * 0.24;
     },
     setDrawCount: (count: number) => {
       geometry.setDrawRange(0, Math.min(count, starCount));

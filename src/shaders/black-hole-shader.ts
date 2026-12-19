@@ -94,9 +94,9 @@ const ACCRETION_DISK_FRAGMENT_SHADER = /* glsl */ `
     float cosThetaV = dot(tangentDir, viewDir);
     float gamma = 1.0 / sqrt(max(0.001, 1.0 - beta * beta));
     float delta = 1.0 / max(0.01, (gamma * (1.0 - beta * cosThetaV)));
-    float dopplerBoost = clamp(pow(delta, 3.5), 0.15, 6.5);
+    float dopplerBoost = clamp(pow(max(delta, 0.0001), 3.5), 0.15, 6.5);
 
-    float tempProfile = pow(max(0.01, 1.0 - sqrt(uIscoRadius / max(r, uIscoRadius))), 0.25) * pow(r / uIscoRadius, -0.75);
+    float tempProfile = pow(max(0.0001, 1.0 - sqrt(uIscoRadius / max(r, uIscoRadius))), 0.25) * pow(max(r / uIscoRadius, 0.0001), -0.75);
     tempProfile = clamp(tempProfile, 0.0, 1.0);
 
     vec3 blueshiftColor = vec3(0.75, 0.92, 1.0);
@@ -160,7 +160,8 @@ const PHOTON_RING_FRAGMENT_SHADER = /* glsl */ `
 
     float ringPeak = 0.52;
     float ringThickness = 0.038;
-    float ringIntensity = exp(-pow((dist - ringPeak) / ringThickness, 2.0));
+    float dRing = (dist - ringPeak) / ringThickness;
+    float ringIntensity = exp(-(dRing * dRing));
 
     float outerGlow = exp(-max(0.0, dist - ringPeak) * 6.5) * 0.35;
 
@@ -221,7 +222,7 @@ const S_CLUSTER_VERTEX_SHADER = /* glsl */ `
 
     float cycle = fract(phaseSeed - uTime * fallSpeed);
 
-    float r = uHorizonRadius * 1.04 + pow(cycle, 1.2) * (baseRadius - uHorizonRadius * 1.04);
+    float r = uHorizonRadius * 1.04 + pow(max(cycle, 0.0001), 1.2) * (baseRadius - uHorizonRadius * 1.04);
 
     float omega = 0.35 / pow(max(r / uHorizonRadius, 1.0), 1.25);
     float spiralWinding = (1.0 - cycle) * 14.0 + (uHorizonRadius / r) * 2.8;

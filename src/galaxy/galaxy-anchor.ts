@@ -41,8 +41,8 @@ export function createSolarAnchor(scaleFactor = 50.0): SolarAnchorInstance {
   if (ctx) {
     const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     gradient.addColorStop(0, "rgba(255, 255, 255, 1.0)");
-    gradient.addColorStop(0.25, "rgba(235, 238, 245, 0.70)");
-    gradient.addColorStop(0.65, "rgba(180, 185, 200, 0.25)");
+    gradient.addColorStop(0.20, "rgba(255, 224, 152, 0.85)");
+    gradient.addColorStop(0.55, "rgba(235, 178, 86, 0.25)");
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
@@ -51,72 +51,58 @@ export function createSolarAnchor(scaleFactor = 50.0): SolarAnchorInstance {
   const beaconTexture = new THREE.CanvasTexture(canvas);
   beaconTexture.colorSpace = THREE.SRGBColorSpace;
 
-  const beaconMaterial = new THREE.SpriteMaterial({
-    map: beaconTexture,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const beaconSprite = new THREE.Sprite(beaconMaterial);
-  beaconSprite.scale.set(16, 16, 1);
+  const unit = scaleFactor / 50.0;
+  const beaconSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: beaconTexture,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  beaconSprite.scale.set(22 * unit, 22 * unit, 1);
   beaconSprite.userData.baseOpacity = 1.0;
   group.add(beaconSprite);
 
+  // Crisp tiny golden locator ring inside the vast Orion Spur arm (proportional to galaxy!)
   const reticleRing = new THREE.Mesh(
-    new THREE.RingGeometry(8, 8.4, 64),
+    new THREE.RingGeometry(11 * unit, 12.6 * unit, 64),
     new THREE.MeshBasicMaterial({
-      color: "#ffffff",
+      color: "#ffd080",
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     })
   );
   reticleRing.rotation.x = Math.PI / 2;
-  reticleRing.userData.baseOpacity = 0.65;
+  reticleRing.userData.baseOpacity = 0.92;
   group.add(reticleRing);
 
-  const outerDashedRing = new THREE.Mesh(
-    new THREE.RingGeometry(13.5, 13.9, 64),
+  const outerRing = new THREE.Mesh(
+    new THREE.RingGeometry(18 * unit, 19 * unit, 64),
     new THREE.MeshBasicMaterial({
-      color: "#a1a1aa",
+      color: "#ffcf7d",
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.42,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     })
   );
-  outerDashedRing.rotation.x = Math.PI / 2;
-  outerDashedRing.userData.baseOpacity = 0.35;
-  group.add(outerDashedRing);
-
-  const lineGeometry = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, -solWorldPos.y, 0),
-    new THREE.Vector3(0, 0, 0)
-  ]);
-  const lineMaterial = new THREE.LineDashedMaterial({
-    color: "#d4d4d8",
-    dashSize: 0.5,
-    gapSize: 0.3,
-    transparent: true,
-    opacity: 0.4
-  });
-  const altitudeLine = new THREE.Line(lineGeometry, lineMaterial);
-  altitudeLine.computeLineDistances();
-  altitudeLine.userData.baseOpacity = 0.4;
-  group.add(altitudeLine);
+  outerRing.rotation.x = Math.PI / 2;
+  outerRing.userData.baseOpacity = 0.42;
+  group.add(outerRing);
 
   return {
     group,
     worldPosition: solWorldPos,
     kpcPosition: solKpc,
     update: (elapsed: number) => {
-      const pulse = 1.0 + Math.sin(elapsed * 2.5) * 0.15;
-      beaconSprite.scale.set(16 * pulse, 16 * pulse, 1);
-      reticleRing.rotation.z += 0.008;
-      outerDashedRing.rotation.z -= 0.005;
+      const pulse = 1.0 + Math.sin(elapsed * 2.2) * 0.1;
+      beaconSprite.scale.set(22 * unit * pulse, 22 * unit * pulse, 1);
+      outerRing.scale.setScalar(1.0 + Math.sin(elapsed * 1.6) * 0.08);
     },
     setVisible: (visible: boolean) => {
       group.visible = visible;
@@ -124,29 +110,33 @@ export function createSolarAnchor(scaleFactor = 50.0): SolarAnchorInstance {
   };
 }
 
-export function getGalacticViewPresets(scaleFactor = 50.0): GalacticViewPresetsCollection {
+export function getGalacticViewPresets(scaleFactor = 300.0): GalacticViewPresetsCollection {
   const solPos = new THREE.Vector3(
     GALACTIC_CONSTANTS.SOLAR_POSITION.x * scaleFactor,
     GALACTIC_CONSTANTS.SOLAR_POSITION.y * scaleFactor,
     GALACTIC_CONSTANTS.SOLAR_POSITION.z * scaleFactor
   );
+  const unit = scaleFactor / 50.0;
+
+  // Elevated 3/4 view showing tight rocky inner system, asteroid belt, huge Jupiter/Saturn gap, and distant outer giants
+  const solFrameTarget = new THREE.Vector3(solPos.x - 16, solPos.y + 2, solPos.z);
 
   return {
     galaxyOverview: {
       name: "Milky Way Overview",
-      cameraPosition: new THREE.Vector3(0, 950, 850),
-      targetPosition: new THREE.Vector3(0, 0, 0),
+      cameraPosition: new THREE.Vector3(0, 1280 * unit, 980 * unit),
+      targetPosition: new THREE.Vector3(0, 0, 20 * unit),
       description: "Full macroscopic perspective of the Milky Way disc and spiral arms."
     },
     solSystem: {
       name: "Solar System (Orion Spur)",
-      cameraPosition: new THREE.Vector3(solPos.x, solPos.y + 45, solPos.z + 180),
-      targetPosition: solPos.clone(),
+      cameraPosition: new THREE.Vector3(solPos.x + 28, solPos.y + 92, solPos.z + 255),
+      targetPosition: solFrameTarget,
       description: "Heliocentric coordinate frame at 8.2 kpc from Galactic Center."
     },
     sagittariusA: {
       name: "Sagittarius A* (Core)",
-      cameraPosition: new THREE.Vector3(0, 35, 120),
+      cameraPosition: new THREE.Vector3(12 * (unit * 0.7), 24 * (unit * 0.7), 96 * (unit * 0.7)),
       targetPosition: new THREE.Vector3(0, 0, 0),
       description: "Supermassive black hole at the center of the Milky Way."
     }

@@ -27,8 +27,9 @@ export class ScaleController {
   private solarAnchor: any;
   private onScaleUpdate?: (state: ScaleState) => void;
 
-  private readonly HELIO_MAX_DIST = 420.0;
-  private readonly GALACTIC_MIN_DIST = 950.0;
+  private readonly HELIO_MAX_DIST = 1150.0;
+  private readonly GALACTIC_MIN_DIST = 2400.0;
+  private scaleFactor = 300.0;
 
   private currentState: ScaleState;
 
@@ -47,13 +48,15 @@ export class ScaleController {
     controls: OrbitControls,
     solarSystemGroup: THREE.Group,
     solarAnchor: any,
-    onScaleUpdate?: (state: ScaleState) => void
+    onScaleUpdate?: (state: ScaleState) => void,
+    scaleFactor = 300.0
   ) {
     this.camera = camera;
     this.controls = controls;
     this.solarSystemGroup = solarSystemGroup;
     this.solarAnchor = solarAnchor;
     this.onScaleUpdate = onScaleUpdate;
+    this.scaleFactor = scaleFactor;
 
     this.currentState = {
       level: "HELIOCENTRIC_PLANETARY",
@@ -87,8 +90,8 @@ export class ScaleController {
       level = "INTERSTELLAR_TRANSITION";
     }
 
-    const targetNear = THREE.MathUtils.lerp(0.1, 3.5, progress);
-    const targetFar = THREE.MathUtils.lerp(4500.0, 14000.0, progress);
+    const targetNear = THREE.MathUtils.lerp(0.15, 18.0, progress);
+    const targetFar = THREE.MathUtils.lerp(8000.0, 48000.0, progress);
 
     if (Math.abs(this.camera.near - targetNear) > 0.05 || Math.abs(this.camera.far - targetFar) > 100.0) {
       this.camera.near = targetNear;
@@ -122,7 +125,7 @@ export class ScaleController {
       formattedDistance = `${ly} LIGHT-YEARS (LOCAL OORT CLOUD)`;
       formattedScaleUnit = "INTERSTELLAR NEIGHBORHOOD (LY)";
     } else {
-      const kpc = (distanceToGalacticCenter / 50.0).toFixed(2);
+      const kpc = (distanceToGalacticCenter / this.scaleFactor).toFixed(2);
       const ly = (parseFloat(kpc) * 3261.56).toLocaleString(undefined, { maximumFractionDigits: 0 });
       formattedDistance = `${kpc} KPC (${ly} LIGHT-YEARS)`;
       formattedScaleUnit = "GALACTIC DISK SCALE (KPC)";
@@ -162,7 +165,7 @@ export class ScaleController {
     const midPoint = new THREE.Vector3().addVectors(this.startCameraPos, this.endCameraPos).multiplyScalar(0.5);
     const travelDistance = this.startCameraPos.distanceTo(this.endCameraPos);
 
-    const arcLift = Math.min(240.0, travelDistance * 0.3);
+    const arcLift = Math.min(240.0 * (this.scaleFactor / 50.0), travelDistance * 0.3);
     this.controlPoint.copy(midPoint).add(new THREE.Vector3(0, arcLift, 0));
   }
 
