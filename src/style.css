@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-  background: #02050c;
+  background: #000000;
 }
 
 * {
@@ -17,7 +17,7 @@ body {
 
 body {
   overflow: hidden;
-  background: #02050c;
+  background: #000000;
 }
 
 .app-shell {
@@ -25,10 +25,7 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 25% 18%, rgba(77, 123, 214, 0.12), transparent 28%),
-    radial-gradient(circle at 72% 28%, rgba(255, 112, 74, 0.08), transparent 26%),
-    linear-gradient(180deg, #040814 0%, #010308 100%);
+  background: #000000;
 }
 
 #scene {
