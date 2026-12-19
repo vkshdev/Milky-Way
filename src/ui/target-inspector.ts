@@ -1,72 +1,193 @@
-export interface TargetTelemetryData {
-  name: string;
-  catalog: string;
-  coordinates: string;
-  distance: string;
-  spectralType: string;
-  mass: string;
-  region: string;
+import { BODY_ORDER, CELESTIAL_DATABASE, type CelestialBodyData } from "../planets/planet-data.ts";
+
+export interface TargetInspectorOptions {
+  cardElement: HTMLElement;
+  onSelectBody: (key: string) => void;
+  onFocusBody: (key: string) => void;
 }
 
-export const TARGET_DATABASE: Record<string, TargetTelemetryData> = {
-  sol: {
-    name: "Sun / Sol System",
-    catalog: "IAU 134340 / Sol",
-    coordinates: "[0.00, +0.02, 8.20] kpc",
-    distance: "26,740 LY (8.20 kpc to Sgr A*)",
-    spectralType: "G2V Main Sequence Yellow Dwarf",
-    mass: "1.00 M☉ (1.989e30 kg)",
-    region: "Orion-Cygnus Spur (Local Arm)"
-  },
-  galaxy: {
-    name: "Milky Way Galaxy",
-    catalog: "Milky Way (SBbc Barred Spiral)",
-    coordinates: "[0.00, 0.00, 0.00] kpc",
-    distance: "Macroscopic Frustum",
-    spectralType: "Barred Spiral Ensemble (OBAFGKM)",
-    mass: "1.15e12 M☉ (Baryonic + Dark Halo)",
-    region: "Local Group Virial Domain"
-  },
-  sgrA: {
-    name: "Sagittarius A*",
-    catalog: "Galactic Center Radio Core",
-    coordinates: "[0.00, 0.00, 0.00] kpc",
-    distance: "0.00 kpc (Galactic Origin)",
-    spectralType: "Supermassive Black Hole / Lensed RIAF",
-    mass: "4.154e6 M☉ (Schwarzschild Metric)",
-    region: "Galactic Nucleus / Central Bulge"
-  }
-};
+function makeMiniOrbStyle(key: string): string {
+  const data = CELESTIAL_DATABASE[key];
+  return data ? data.dotGradient : "radial-gradient(circle, #fff, #888)";
+}
 
 export class TargetInspector {
-  private cardElement: HTMLElement;
-  private nameEl: HTMLElement | null;
-  private catalogEl: HTMLElement | null;
-  private coordEl: HTMLElement | null;
-  private distEl: HTMLElement | null;
-  private specEl: HTMLElement | null;
-  private massEl: HTMLElement | null;
-  private regionEl: HTMLElement | null;
+  private cardEl: HTMLElement;
+  private titleEl: HTMLElement | null;
+  private subtitleEl: HTMLElement | null;
+  private portraitBtn: HTMLElement | null;
+  private compareLeftOrb: HTMLElement | null;
+  private compareLeftLabel: HTMLElement | null;
+  private compareRightOrb: HTMLElement | null;
+  private compareRightWrap: HTMLElement | null;
+  private compareRightLabel: HTMLElement | null;
+  private metricsGrid: HTMLElement | null;
+  private barSegA: HTMLElement | null;
+  private barSegB: HTMLElement | null;
+  private barLabelA: HTMLElement | null;
+  private barLabelB: HTMLElement | null;
+  private captionEl: HTMLElement | null;
+  private orbRowEl: HTMLElement | null;
+  private activeKey = "saturn";
+  private onSelectBody: (key: string) => void;
+  private onFocusBody: (key: string) => void;
+  private orbButtons: Map<string, HTMLButtonElement> = new Map();
 
-  constructor(cardElement: HTMLElement) {
-    this.cardElement = cardElement;
-    this.nameEl = cardElement.querySelector("#inspector-name");
-    this.catalogEl = cardElement.querySelector("#inspector-catalog");
-    this.coordEl = cardElement.querySelector("#inspector-coord");
-    this.distEl = cardElement.querySelector("#inspector-dist");
-    this.specEl = cardElement.querySelector("#inspector-spec");
-    this.massEl = cardElement.querySelector("#inspector-mass");
-    this.regionEl = cardElement.querySelector("#inspector-region");
+  constructor(options: TargetInspectorOptions) {
+    this.cardEl = options.cardElement;
+    this.onSelectBody = options.onSelectBody;
+    this.onFocusBody = options.onFocusBody;
+
+    this.titleEl = this.cardEl.querySelector("#inspector-title");
+    this.subtitleEl = this.cardEl.querySelector("#inspector-subtitle");
+    this.portraitBtn = this.cardEl.querySelector("#inspector-portrait-btn");
+    this.compareLeftOrb = this.cardEl.querySelector("#compare-left-orb");
+    this.compareLeftLabel = this.cardEl.querySelector("#compare-left-label");
+    this.compareRightOrb = this.cardEl.querySelector("#compare-right-orb");
+    this.compareRightWrap = this.cardEl.querySelector("#compare-right-wrap");
+    this.compareRightLabel = this.cardEl.querySelector("#compare-right-label");
+    this.metricsGrid = this.cardEl.querySelector("#inspector-metrics");
+    this.barSegA = this.cardEl.querySelector("#comp-seg-a");
+    this.barSegB = this.cardEl.querySelector("#comp-seg-b");
+    this.barLabelA = this.cardEl.querySelector("#comp-label-a");
+    this.barLabelB = this.cardEl.querySelector("#comp-label-b");
+    this.captionEl = this.cardEl.querySelector("#inspector-caption");
+    this.orbRowEl = this.cardEl.querySelector("#inspector-orb-row");
+
+    this.buildOrbSelector();
+
+    this.portraitBtn?.addEventListener("click", () => {
+      this.onFocusBody(this.activeKey);
+    });
   }
 
-  public setTarget(targetKey: string): void {
-    const data = TARGET_DATABASE[targetKey] ?? TARGET_DATABASE.sol;
-    if (this.nameEl) this.nameEl.textContent = data.name;
-    if (this.catalogEl) this.catalogEl.textContent = data.catalog;
-    if (this.coordEl) this.coordEl.textContent = data.coordinates;
-    if (this.distEl) this.distEl.textContent = data.distance;
-    if (this.specEl) this.specEl.textContent = data.spectralType;
-    if (this.massEl) this.massEl.textContent = data.mass;
-    if (this.regionEl) this.regionEl.textContent = data.region;
+  private buildOrbSelector(): void {
+    if (!this.orbRowEl) return;
+    this.orbRowEl.innerHTML = "";
+
+    BODY_ORDER.forEach((key) => {
+      const data = CELESTIAL_DATABASE[key];
+      if (!data) return;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "planet-orb-btn";
+      btn.title = `${data.title} (click to inspect, double-click to zoom)`;
+      btn.setAttribute("aria-label", `Inspect ${data.title}`);
+      btn.dataset.bodyKey = key;
+
+      const orb = document.createElement("span");
+      orb.className = "planet-orb-sphere";
+      orb.style.background = data.dotGradient;
+
+      if (data.hasRing) {
+        const ring = document.createElement("span");
+        ring.className = "planet-orb-ring";
+        ring.style.borderColor = data.ringColor ?? "rgba(235, 220, 185, 0.8)";
+        orb.appendChild(ring);
+      }
+
+      btn.appendChild(orb);
+
+      btn.addEventListener("click", () => {
+        this.onSelectBody(key);
+      });
+      btn.addEventListener("dblclick", () => {
+        this.onFocusBody(key);
+      });
+
+      this.orbButtons.set(key, btn);
+      this.orbRowEl!.appendChild(btn);
+    });
+  }
+
+  public setTarget(targetKey: string): CelestialBodyData {
+    const key = CELESTIAL_DATABASE[targetKey] ? targetKey : "saturn";
+    const data = CELESTIAL_DATABASE[key];
+    this.activeKey = key;
+
+    if (this.titleEl) this.titleEl.textContent = data.title;
+    if (this.subtitleEl) this.subtitleEl.textContent = data.subtitle;
+
+    // Scale comparison graphic
+    if (this.compareLeftOrb) {
+      const px = Math.round(data.compareLeftRatio * 56);
+      this.compareLeftOrb.style.width = `${px}px`;
+      this.compareLeftOrb.style.height = `${px}px`;
+      this.compareLeftOrb.style.background = makeMiniOrbStyle(data.compareLeftKey);
+    }
+    if (this.compareLeftLabel) {
+      this.compareLeftLabel.textContent = data.compareLeftLabel;
+    }
+
+    if (this.compareRightOrb && this.compareRightWrap) {
+      const px = Math.round(data.compareRightRatio * 58);
+      this.compareRightOrb.style.width = `${px}px`;
+      this.compareRightOrb.style.height = `${px}px`;
+      if (data.compareRightKey === "moon") {
+        this.compareRightOrb.style.background =
+          "radial-gradient(circle at 30% 35%, #d6d9df 0%, #868b94 46%, #2c2f36 82%, #131519 100%)";
+      } else {
+        this.compareRightOrb.style.background = makeMiniOrbStyle(data.compareRightKey);
+      }
+
+      const existingRing = this.compareRightWrap.querySelector(".compare-ring");
+      existingRing?.remove();
+      if (data.hasRing && data.compareRightKey === key) {
+        const ring = document.createElement("span");
+        ring.className = "compare-ring";
+        ring.style.width = `${Math.round(px * 1.95)}px`;
+        ring.style.height = `${Math.round(px * 0.42)}px`;
+        ring.style.borderColor = data.ringColor ?? "rgba(235, 217, 178, 0.85)";
+        this.compareRightWrap.appendChild(ring);
+      }
+    }
+    if (this.compareRightLabel) {
+      this.compareRightLabel.textContent = data.compareRightLabel;
+    }
+
+    // 2x2 metrics grid
+    if (this.metricsGrid) {
+      this.metricsGrid.innerHTML = "";
+      data.metrics.forEach((m) => {
+        const cell = document.createElement("div");
+        cell.className = "metric-cell";
+        const lbl = document.createElement("span");
+        lbl.className = "metric-label";
+        lbl.textContent = m.label;
+        const val = document.createElement("span");
+        val.className = "metric-value";
+        val.textContent = m.value;
+        cell.appendChild(lbl);
+        cell.appendChild(val);
+        this.metricsGrid!.appendChild(cell);
+      });
+    }
+
+    // Composition bar
+    const [segA, segB] = data.composition;
+    const total = Math.max(1, segA.percent + segB.percent);
+    if (this.barSegA) {
+      this.barSegA.style.width = `${((segA.percent / total) * 100).toFixed(1)}%`;
+      this.barSegA.style.background = segA.color;
+    }
+    if (this.barSegB) {
+      this.barSegB.style.width = `${((segB.percent / total) * 100).toFixed(1)}%`;
+      this.barSegB.style.background = segB.color;
+    }
+    if (this.barLabelA) this.barLabelA.textContent = segA.label;
+    if (this.barLabelB) this.barLabelB.textContent = segB.label;
+
+    if (this.captionEl) this.captionEl.textContent = data.caption;
+
+    this.orbButtons.forEach((btn, orbKey) => {
+      btn.classList.toggle("active", orbKey === key);
+    });
+
+    return data;
+  }
+
+  public setVisible(visible: boolean): void {
+    this.cardEl.classList.toggle("hud-hidden", !visible);
   }
 }

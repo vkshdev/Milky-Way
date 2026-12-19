@@ -1,18 +1,26 @@
 import * as THREE from "three";
-import { SPIRAL_ARMS, GALACTIC_CONSTANTS, type SpiralArmConfig } from "../galaxy/galaxy-math.ts";
+import { GALACTIC_CONSTANTS } from "../galaxy/galaxy-math.ts";
 
 export interface GalacticRadarOptions {
   canvas: HTMLCanvasElement;
   scaleFactor?: number;
+  backgroundImage?: HTMLCanvasElement;
   onRadarClick?: (galacticCoords: { x: number; z: number }) => void;
 }
 
+/**
+ * Photorealistic top-down Milky Way Galactic Radar matching all 4 reference images:
+ * - Lush spiral galaxy bitmap background generated from the same procedural renderer
+ * - Crisp Sgr A* core callout & Sol bright dot + callout
+ * - Live translucent white camera viewing-cone wedge
+ */
 export class GalacticRadar {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private size: number;
   private scaleFactor: number;
-  private maxRadiusKpc = 18.0;
+  private maxRadiusKpc = 17.5;
+  private backgroundImage?: HTMLCanvasElement;
+  private cachedBaseCanvas?: HTMLCanvasElement;
 
   constructor(options: GalacticRadarOptions) {
     this.canvas = options.canvas;
@@ -22,112 +30,79 @@ export class GalacticRadar {
     }
     this.ctx = ctx;
     this.scaleFactor = options.scaleFactor ?? 50.0;
-    this.size = this.canvas.width;
+    if (options.backgroundImage) {
+      this.setBackgroundImage(options.backgroundImage);
+    }
 
     if (options.onRadarClick) {
       this.canvas.addEventListener("click", (e) => {
         const rect = this.canvas.getBoundingClientRect();
-        const clientX = e.clientX - rect.left;
-        const clientY = e.clientY - rect.top;
+        const clientX = ((e.clientX - rect.left) / rect.width) * this.canvas.width;
+        const clientY = ((e.clientY - rect.top) / rect.height) * this.canvas.height;
         const cx = this.canvas.width * 0.5;
         const cy = this.canvas.height * 0.5;
-
         const pxPerKpc = (this.canvas.width * 0.44) / this.maxRadiusKpc;
         const xKpc = (clientX - cx) / pxPerKpc;
         const zKpc = (clientY - cy) / pxPerKpc;
-
         options.onRadarClick?.({ x: xKpc * this.scaleFactor, z: zKpc * this.scaleFactor });
       });
     }
   }
 
-  public render(camera: THREE.Camera, controlsTarget: THREE.Vector3, elapsed: number): void {
+  public setBackgroundImage(img: HTMLCanvasElement): void {
+    this.backgroundImage = img;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const base = document.createElement("canvas");
+    base.width = w;
+    base.height = h;
+    const bctx = base.getContext("2d");
+    if (bctx) {
+      bctx.drawImage(img, 0, 0, w, h);
+      const vig = bctx.createRadialGradient(cx, cy, w * 0.25, cx, cy, w * 0.58);
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, "rgba(4, 7, 14, 0.85)");
+      bctx.fillStyle = vig;
+      bctx.fillRect(0, 0, w, h);
+      bctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.moveTo(cx, 8);
+      bctx.lineTo(cx, h - 8);
+      bctx.moveTo(8, cy);
+      bctx.lineTo(w - 8, cy);
+      bctx.stroke();
+    }
+    this.cachedBaseCanvas = base;
+  }
+
+  public render(camera: THREE.Camera, _controlsTarget: THREE.Vector3, elapsed: number): void {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const radarRadius = w * 0.44;
-    const pxPerKpc = radarRadius / this.maxRadiusKpc;
+    const pxPerKpc = (w * 0.44) / this.maxRadiusKpc;
 
-    ctx.clearRect(0, 0, w, h);
+    if (this.cachedBaseCanvas) {
+      ctx.drawImage(this.cachedBaseCanvas, 0, 0);
+    } else if (this.backgroundImage) {
+      ctx.drawImage(this.backgroundImage, 0, 0, w, h);
+    } else {
+      ctx.fillStyle = "#040814";
+      ctx.fillRect(0, 0, w, h);
+    }
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
-    ctx.lineWidth = 1;
-
-    [4.0, 8.2, 12.0, 16.0].forEach((rKpc) => {
-      const rPx = rKpc * pxPerKpc;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-      ctx.stroke();
-
-      if (rKpc === 8.2) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.40)";
-        ctx.setLineDash([2, 4]);
-        ctx.beginPath();
-        ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    });
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-    ctx.beginPath();
-    ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
-    ctx.moveTo(0, cy); ctx.lineTo(w, cy);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
-    ctx.lineWidth = 1.2;
-
-    SPIRAL_ARMS.forEach((arm: SpiralArmConfig) => {
-      ctx.beginPath();
-      const steps = 32;
-      for (let i = 0; i <= steps; i += 1) {
-        const progress = i / steps;
-        const rKpc = arm.rMin + progress * (arm.rMax - arm.rMin);
-        const theta = (Math.log(rKpc / arm.rMin) / Math.tan(arm.pitchAngle)) + arm.phase;
-        const xPx = cx + (rKpc * Math.cos(theta)) * pxPerKpc;
-        const yPx = cy + (rKpc * Math.sin(theta)) * pxPerKpc;
-
-        if (i === 0) {
-          ctx.moveTo(xPx, yPx);
-        } else {
-          ctx.lineTo(xPx, yPx);
-        }
-      }
-      ctx.stroke();
-    });
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.10)";
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 3.4 * pxPerKpc, 1.4 * pxPerKpc, 0.4712, 0, Math.PI * 2);
-    ctx.fill();
-
-    const corePulse = 1.0 + Math.sin(elapsed * 3.0) * 0.2;
-    ctx.fillStyle = "#d4d4d8";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 3 * corePulse, 0, Math.PI * 2);
-    ctx.fill();
-
+    // Sol marker on Orion Spur
     const solKpc = GALACTIC_CONSTANTS.SOLAR_POSITION;
     const solPxX = cx + solKpc.x * pxPerKpc;
     const solPxY = cy + solKpc.z * pxPerKpc;
 
-    const solPulse = 1.0 + Math.sin(elapsed * 2.5) * 0.25;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(solPxX, solPxY, 3.5 * solPulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.beginPath();
-    ctx.arc(solPxX, solPxY, 6.0 * solPulse, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const camKpcX = camera.position.x / this.scaleFactor;
-    const camKpcZ = camera.position.z / this.scaleFactor;
+    // Live camera FOV cone anchored neatly near camera position (clamped inside radar bounds)
+    const camKpcX = THREE.MathUtils.clamp(camera.position.x / this.scaleFactor, -15, 15);
+    const camKpcZ = THREE.MathUtils.clamp(camera.position.z / this.scaleFactor, -15, 15);
     const camPxX = cx + camKpcX * pxPerKpc;
     const camPxY = cy + camKpcZ * pxPerKpc;
 
@@ -136,28 +111,59 @@ export class GalacticRadar {
     const viewAngle = Math.atan2(viewVector.z, viewVector.x);
 
     ctx.save();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-    ctx.lineWidth = 1;
-
-    const fovHalf = 0.38;
-    const fovLength = 22.0;
-
+    const coneLen = 28;
+    const coneHalf = 0.36;
+    const coneGrad = ctx.createRadialGradient(camPxX, camPxY, 2, camPxX, camPxY, coneLen);
+    coneGrad.addColorStop(0, "rgba(255, 255, 255, 0.34)");
+    coneGrad.addColorStop(1, "rgba(255, 255, 255, 0.03)");
+    ctx.fillStyle = coneGrad;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(camPxX, camPxY);
-    ctx.lineTo(
-      camPxX + Math.cos(viewAngle - fovHalf) * fovLength,
-      camPxY + Math.sin(viewAngle - fovHalf) * fovLength
-    );
-    ctx.arc(camPxX, camPxY, fovLength, viewAngle - fovHalf, viewAngle + fovHalf);
+    ctx.arc(camPxX, camPxY, coneLen, viewAngle - coneHalf, viewAngle + coneHalf);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Sgr A* core dot & hairline leader callout
+    const corePulse = 1 + Math.sin(elapsed * 2.4) * 0.14;
+    ctx.fillStyle = "#fff5d8";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.4 * corePulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx + 3, cy - 3);
+    ctx.lineTo(cx + 26, cy - 32);
+    ctx.stroke();
+
+    ctx.font = '600 10px "Share Tech Mono", monospace';
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.fillText("Sgr A*", cx + 28, cy - 30);
+
+    // Sol bright dot + halo + hairline leader callout
+    ctx.strokeStyle = "rgba(255, 215, 135, 0.65)";
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(solPxX, solPxY, 5.2, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(camPxX, camPxY, 2.5, 0, Math.PI * 2);
+    ctx.arc(solPxX, solPxY, 2.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
+    ctx.beginPath();
+    ctx.moveTo(solPxX + 4, solPxY + 4);
+    ctx.lineTo(solPxX + 18, solPxY + 20);
+    ctx.stroke();
+    ctx.fillStyle = "#f4f4f6";
+    ctx.fillText("Sol", solPxX + 21, solPxY + 23);
   }
 }
