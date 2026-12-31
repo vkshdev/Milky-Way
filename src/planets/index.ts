@@ -6,3 +6,4 @@ export * from "./asteroid-belt.ts";
 export * from "./moons-system.ts";
 export * from "./comets.ts";
 export * from "./planet-preview.ts";
+export * from "./deep-space-objects.ts";

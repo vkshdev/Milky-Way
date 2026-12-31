@@ -463,6 +463,112 @@ export const CELESTIAL_DATABASE: Record<string, CelestialBodyData> = {
     axialTiltDeg: 0,
     dotGradient: "radial-gradient(circle at 35% 40%, #f0fbff 0%, #9ee2ff 55%, #1d354f 100%)",
     scalePill: "SCALE: COMET 2P/ENCKE ORBIT"
+  },
+  ceres: {
+    key: "ceres",
+    meshName: "Body_Ceres",
+    title: "CERES",
+    subtitle: "DWARF PLANET • MAIN BELT",
+    compareLeftLabel: "CERES\n(0.07×)",
+    compareLeftKey: "mercury",
+    compareLeftRatio: 0.22,
+    compareRightLabel: "EARTH",
+    compareRightKey: "earth",
+    compareRightRatio: 0.72,
+    metrics: [
+      { label: "DISTANCE", value: "2.77 AU" },
+      { label: "ORBITAL PERIOD", value: "4.6 YR" },
+      { label: "DIAMETER", value: "939 km" },
+      { label: "SURFACE TEMP", value: "-105°C" }
+    ],
+    composition: [
+      { label: "SILICATE ROCK 72%", percent: 72, color: "#918c86" },
+      { label: "WATER ICE 28%", percent: 28, color: "#b6cee0" }
+    ],
+    caption: "Largest object in the Main Asteroid Belt, marked by bright Occator salt spots.",
+    axialTiltDeg: 4,
+    dotGradient: "radial-gradient(circle at 35% 32%, #e6eaef 0%, #8d8983 55%, #34312e 100%)",
+    scalePill: "SCALE: CERES | MAIN ASTEROID BELT (2.77 AU)"
+  },
+  haumea: {
+    key: "haumea",
+    meshName: "Body_Haumea",
+    title: "HAUMEA",
+    subtitle: "DWARF PLANET • RINGED",
+    compareLeftLabel: "HAUMEA\n(0.13×)",
+    compareLeftKey: "pluto",
+    compareLeftRatio: 0.26,
+    compareRightLabel: "EARTH",
+    compareRightKey: "earth",
+    compareRightRatio: 0.72,
+    metrics: [
+      { label: "DISTANCE", value: "43.1 AU" },
+      { label: "DAY LENGTH", value: "3.9 HR" },
+      { label: "MOONS", value: "2" },
+      { label: "RING", value: "YES (70 km)" }
+    ],
+    composition: [
+      { label: "ROCK CORE 80%", percent: 80, color: "#989ea8" },
+      { label: "WATER ICE 20%", percent: 20, color: "#dce8f4" }
+    ],
+    caption: "Fast-spinning egg-shaped icy dwarf planet with a narrow outer ring.",
+    axialTiltDeg: 28,
+    dotGradient: "radial-gradient(circle at 35% 32%, #f4f7fa 0%, #aeb6c2 60%, #414854 100%)",
+    scalePill: "SCALE: HAUMEA | KUIPER BELT (43.1 AU)",
+    hasRing: true,
+    ringColor: "#cbd8e6"
+  },
+  eris: {
+    key: "eris",
+    meshName: "Body_Eris",
+    title: "ERIS",
+    subtitle: "DWARF PLANET • SCATTERED DISC",
+    compareLeftLabel: "ERIS\n(0.18×)",
+    compareLeftKey: "pluto",
+    compareLeftRatio: 0.28,
+    compareRightLabel: "EARTH",
+    compareRightKey: "earth",
+    compareRightRatio: 0.72,
+    metrics: [
+      { label: "DISTANCE", value: "67.8 AU" },
+      { label: "ORBITAL PERIOD", value: "559 YR" },
+      { label: "MOONS", value: "1 (DYSNOMIA)" },
+      { label: "SURFACE TEMP", value: "-243°C" }
+    ],
+    composition: [
+      { label: "ROCK CORE 84%", percent: 84, color: "#8c929e" },
+      { label: "METHANE ICE 16%", percent: 16, color: "#d8e2ee" }
+    ],
+    caption: "Most massive known dwarf planet, orbiting far beyond Pluto on a tilted track.",
+    axialTiltDeg: 78,
+    dotGradient: "radial-gradient(circle at 35% 32%, #f0f4f8 0%, #a2abb8 60%, #3a404c 100%)",
+    scalePill: "SCALE: ERIS | SCATTERED DISC (67.8 AU)"
+  },
+  voyager1: {
+    key: "voyager1",
+    meshName: "Probe_Voyager1",
+    title: "VOYAGER 1",
+    subtitle: "INTERSTELLAR SPACECRAFT • NASA",
+    compareLeftLabel: "DISH\n(3.7 m)",
+    compareLeftKey: "mercury",
+    compareLeftRatio: 0.22,
+    compareRightLabel: "LAUNCHED\n1977",
+    compareRightKey: "earth",
+    compareRightRatio: 0.68,
+    metrics: [
+      { label: "DISTANCE", value: "165+ AU" },
+      { label: "SPEED", value: "17.0 km/s" },
+      { label: "LAUNCHED", value: "SEP 1977" },
+      { label: "PAYLOAD", value: "GOLDEN DISC" }
+    ],
+    composition: [
+      { label: "ANTENNA / AL 68%", percent: 68, color: "#dce2e8" },
+      { label: "GOLD FOIL / Ti 32%", percent: 32, color: "#d6ad4c" }
+    ],
+    caption: "Humanity's farthest spacecraft, carrying the Golden Record into interstellar space.",
+    axialTiltDeg: 0,
+    dotGradient: "radial-gradient(circle at 38% 35%, #fff0c2 0%, #d4a646 58%, #3c2f18 100%)",
+    scalePill: "SCALE: VOYAGER 1 | INTERSTELLAR SPACE"
   }
 };
 
