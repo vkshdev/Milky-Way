@@ -10,10 +10,16 @@ import {
   createSolarAnchor,
   createInterstellarDustLanes,
   createFermiBubbles,
+  createDeepSkyBackdrop,
+  createGalacticHaloExtras,
+  createGalacticCoreNebula,
   generateGalaxyTextureSet,
   getGalacticViewPresets,
   GALACTIC_CONSTANTS,
-  type GalaxyTextureSet
+  type GalaxyTextureSet,
+  type DeepSkyInstance,
+  type GalacticHaloExtrasInstance,
+  type GalacticCoreNebulaInstance
 } from "./galaxy/index.ts";
 import { createSagittariusACore } from "./shaders/index.ts";
 import { ScaleController } from "./camera/index.ts";
@@ -27,6 +33,7 @@ import {
   createKuiperBelt,
   createPlanetMoons,
   createCometsSystem,
+  createDeepSpaceObjects,
   createAtmosphereMaterial,
   createEarthCloudsMaterial,
   createEarthMaterial,
@@ -38,6 +45,7 @@ import {
   type AsteroidBeltInstance,
   type AttachedMoonSystem,
   type CometsSystemInstance,
+  type DeepSpaceObjectsInstance,
   type EarthTextureBundle,
   type PlanetTextureBundle
 } from "./planets/index.ts";
@@ -192,6 +200,7 @@ let milkyWay: ReturnType<typeof createMilkyWayStars> | null = null;
 let solarAnchor: ReturnType<typeof createSolarAnchor> | null = null;
 let scaleController: ScaleController | null = null;
 let sagittariusA: ReturnType<typeof createSagittariusACore> | null = null;
+let coreNebula: GalacticCoreNebulaInstance | null = null;
 let dustLanes: ReturnType<typeof createInterstellarDustLanes> | null = null;
 let fermiBubbles: ReturnType<typeof createFermiBubbles> | null = null;
 let galacticRadar: GalacticRadar | null = null;
@@ -201,8 +210,12 @@ let previewRenderer: PlanetPreviewRenderer | null = null;
 let asteroidBelt: AsteroidBeltInstance | null = null;
 let kuiperBelt: AsteroidBeltInstance | null = null;
 let cometsSystem: CometsSystemInstance | null = null;
+let deepSky: DeepSkyInstance | null = null;
+let haloExtras: GalacticHaloExtrasInstance | null = null;
+let deepSpaceObjects: DeepSpaceObjectsInstance | null = null;
 const planetMoonSystems: AttachedMoonSystem[] = [];
 let galaxyBackdropGroup: THREE.Group | null = null;
+let horizonSgrAMat: THREE.ShaderMaterial | null = null;
 let localStarfield: THREE.Points | null = null;
 let gravityFieldGroup: THREE.Group | null = null;
 let gravityGridMat: THREE.ShaderMaterial | null = null;
@@ -290,41 +303,194 @@ function createGalacticBandBackdrop(textures: GalaxyTextureSet): THREE.Group {
   coreGroup.name = "horizonSgrA";
   coreGroup.position.set(0, 0, 2);
 
-  const glowSprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: textures.coronaSprite,
-      color: "#ffbe68",
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  glowSprite.scale.set(170, 56, 1);
-  glowSprite.renderOrder = 1;
-  coreGroup.add(glowSprite);
+  horizonSgrAMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uOpacity: { value: 0.96 },
+      uSpectralMode: { value: currentSpectralMode }
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        // Billboard around local center so the shadow remains circular while locked to bandMesh at (0,0,2)
+        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec4 worldCenter = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec3 worldPos = worldCenter.xyz + camRight * position.x + camUp * position.y;
+        gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+      #else
+        precision mediump float;
+      #endif
 
-  const diskRing = new THREE.Mesh(
-    new THREE.RingGeometry(12.5, 68, 96),
-    new THREE.MeshBasicMaterial({
-      map: textures.coronaSprite,
-      color: "#ffc972",
-      transparent: true,
-      opacity: 0.65,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    })
-  );
-  diskRing.renderOrder = 2;
-  coreGroup.add(diskRing);
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform int uSpectralMode;
+      varying vec2 vUv;
 
-  const shadow = new THREE.Mesh(
-    new THREE.SphereGeometry(12, 24, 24),
-    new THREE.MeshBasicMaterial({ color: 0x000000, depthWrite: false })
-  );
-  shadow.renderOrder = 3;
-  coreGroup.add(shadow);
+      float hash21(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float safeAtan(vec2 v) {
+        vec2 s = (dot(v, v) < 0.000001) ? vec2(0.001, 0.0) : v;
+        return atan(s.y, s.x);
+      }
+
+      float diskFibers(float rad, float phi, float t) {
+        float rSafe = max(rad, 0.06);
+        float swirl = phi + log(rSafe) * 4.6 - t * 0.42 / pow(rSafe, 0.45);
+        vec2 c = vec2(cos(swirl), sin(swirl));
+        float n1 = vnoise(c * (2.6 + rSafe * 4.5) + vec2(rSafe * 6.0, 0.0));
+        float n2 = vnoise(c * (5.2 + rSafe * 8.0) - vec2(0.0, rSafe * 5.0));
+        float rings = smoothstep(-0.28, 0.80, sin(rSafe * 38.0 + n1 * 4.8 + t * 0.55));
+        float rift = smoothstep(0.18, 0.78, n1 * 0.62 + n2 * 0.38);
+        return clamp(rift * (0.42 + 0.78 * rings), 0.0, 1.4);
+      }
+
+      vec3 palette(float h, float shift) {
+        float x = clamp(h, 0.0, 1.75);
+        float s = clamp(shift, 0.42, 1.6);
+        if (uSpectralMode == 1) {
+          vec3 c0 = vec3(0.16, 0.018, 0.008);
+          vec3 c1 = vec3(0.78, 0.20, 0.028);
+          vec3 c2 = vec3(1.0, 0.56, 0.14);
+          vec3 c3 = vec3(1.0, 0.88, 0.62);
+          vec3 c = mix(c0, c1, smoothstep(0.0, 0.36, x));
+          c = mix(c, c2, smoothstep(0.28, 0.78, x));
+          return mix(c, c3, smoothstep(0.75, 1.32, x * (0.86 + 0.16 * s)));
+        } else if (uSpectralMode == 2) {
+          vec3 c0 = vec3(0.06, 0.03, 0.25);
+          vec3 c1 = vec3(0.58, 0.12, 0.80);
+          vec3 c2 = vec3(0.14, 0.78, 1.0);
+          vec3 c3 = vec3(0.88, 0.97, 1.0);
+          vec3 c = mix(c0, c1, smoothstep(0.0, 0.38, x));
+          c = mix(c, c2, smoothstep(0.30, 0.80, x));
+          return mix(c, c3, smoothstep(0.76, 1.36, x * (0.85 + 0.18 * s)));
+        }
+        // VIS: Ref 1 palette — deep crimson -> burnt orange -> amber-gold -> blazing white-gold
+        vec3 c0 = vec3(0.18, 0.022, 0.004);
+        vec3 c1 = vec3(0.70, 0.18, 0.024);
+        vec3 c2 = vec3(0.98, 0.54, 0.12);
+        vec3 c3 = vec3(1.0, 0.82, 0.38);
+        vec3 c4 = vec3(1.0, 0.96, 0.86);
+        vec3 c = mix(c0, c1, smoothstep(0.0, 0.26, x));
+        c = mix(c, c2, smoothstep(0.20, 0.56, x));
+        c = mix(c, c3, smoothstep(0.48, 0.92, x));
+        return mix(c, c4, smoothstep(0.84, 1.40, x * (0.84 + 0.18 * s)));
+      }
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float rOuter = length(p);
+
+        // Ref 1 & 2 exact tilt: +0.42 rad (~24 deg) sweeping bottom-left -> top-right
+        float tilt = 0.42;
+        float ct = cos(tilt);
+        float st = sin(tilt);
+        vec2 q = mat2(ct, -st, st, ct) * p;
+
+        float rS = 0.165;
+        vec2 sq = vec2(q.x - 0.008 * rS, q.y);
+        float rRaw = length(sq);
+        float rSafe = max(rRaw, 0.0001);
+
+        // Doppler-bright bottom-left approaching crescent (-q.x), burnt-orange/crimson top-right (+q.x)
+        float dopX = clamp(-q.x / max(rRaw, rS * 0.6), -1.0, 1.0);
+        float doppler = clamp(1.0 + dopX * 0.52, 0.42, 1.56);
+        float beam = pow(max(doppler, 0.0001), 1.95);
+
+        // Pure pitch-black event horizon shadow punching cleanly through the Milky Way nucleus
+        float shadowEdge = smoothstep(rS * 0.95, rS * 1.02, rSafe);
+        float shadowOcc = 1.0 - shadowEdge;
+
+        // Tight blazing photon ring + soft inner veil
+        float phi = safeAtan(q);
+        float ringDist = (rSafe - rS * 1.035) / max(rS, 0.0001);
+        float photonSharp = exp(-pow(max(abs(ringDist) / 0.062, 0.0001), 1.5));
+        float photonGlow = exp(-pow(max(abs(ringDist) / 0.25, 0.0001), 1.2));
+        float swirl = vnoise(vec2(cos(phi - uTime * 0.25), sin(phi - uTime * 0.25)) * 2.8 + vec2(rSafe * 6.0, 0.0));
+        float photon = (photonSharp * 1.58 + photonGlow * 0.48) * (0.68 + 0.44 * beam * 0.65) * (0.82 + 0.34 * swirl);
+        photon *= smoothstep(rS * 0.94, rS * 1.015, rSafe);
+
+        // Broader textured upper & lower gravitationally-lensed arches
+        float upMask = smoothstep(-0.04 * rS, 0.18 * rS, q.y);
+        float rUp = length(vec2(q.x * 0.96, q.y * 1.08));
+        float upRad = clamp((rUp - rS) / max(rS * 1.45, 0.0001), 0.0, 1.0);
+        float upTex = diskFibers(0.18 + upRad * 0.72, safeAtan(vec2(q.x, max(q.y, 0.01))), uTime);
+        float upArch = upMask * smoothstep(rS * 0.98, rS * 1.09, rUp) * (1.0 - smoothstep(rS * 1.5, rS * 2.45, rUp));
+        upArch *= (0.34 + 0.85 * upTex) * (0.58 + 0.44 * beam * 0.7) * exp(-pow(max(upRad * 1.25, 0.0001), 1.35)) * 1.12 * shadowEdge;
+
+        float loMask = 1.0 - smoothstep(-0.16 * rS, 0.02 * rS, q.y);
+        float rLo = length(vec2(q.x * 0.98, q.y * 1.18));
+        float loRad = clamp((rLo - rS) / max(rS * 0.90, 0.0001), 0.0, 1.0);
+        float loTex = diskFibers(0.20 + loRad * 0.62, phi, uTime * 1.08);
+        float loArch = loMask * smoothstep(rS * 0.99, rS * 1.08, rLo) * (1.0 - smoothstep(rS * 1.25, rS * 1.82, rLo));
+        loArch *= (0.28 + 0.72 * loTex) * (0.52 + 0.36 * beam * 0.7) * exp(-pow(max(loRad * 1.45, 0.0001), 1.38)) * 0.76 * shadowEdge;
+
+        // Tilted fibrous equatorial accretion crescent (front edge sweeps over lower shadow)
+        vec2 dCoord = vec2(q.x, q.y * 4.25);
+        float dRad = length(dCoord);
+        float dPhi = safeAtan(dCoord);
+        float dNorm = clamp((dRad - rS) / max(0.92 - rS, 0.0001), 0.0, 1.0);
+        float dIn = smoothstep(rS * 0.94, rS * 1.16, dRad);
+        float dOut = 1.0 - smoothstep(0.50, 0.92, dRad);
+        float dStreak = diskFibers(0.12 + dNorm * 0.85, dPhi, uTime);
+        float frontMask = 1.0 - smoothstep(-0.015 * rS, 0.02 * rS, q.y);
+        float disk = dIn * dOut * (0.34 + 0.95 * dStreak) * pow(max(1.0 - dNorm, 0.0001), 1.2) * beam * mix(shadowEdge, 1.0, frontMask) * 1.02;
+
+        // Subtle outer equatorial corona fading cleanly to transparent black border
+        float outerGlow = exp(-pow(max(length(vec2(q.x * 0.80, q.y * 2.45)) / 0.44, 0.0001), 1.45)) * 0.24 * shadowEdge;
+
+        float totalBack = photon + upArch + loArch + outerGlow;
+        vec3 hdr = palette(totalBack * 0.80, doppler) * totalBack * shadowEdge;
+        hdr += palette(1.42, doppler) * photonSharp * smoothstep(rS * 0.97, rS * 1.02, rSafe) * 0.40;
+
+        float beltOcc = clamp(disk * 1.25, 0.0, 1.0);
+        vec3 beltCol = palette(disk * 0.92, doppler) * disk;
+        hdr = mix(hdr, hdr * 0.22 + beltCol, beltOcc);
+
+        // Smooth edge feather guarantees zero rectangular border
+        float edgeFade = 1.0 - smoothstep(0.76, 0.96, rOuter);
+        hdr = clamp(hdr, vec3(0.0), vec3(4.5)) * edgeFade;
+
+        float peak = max(hdr.r, max(hdr.g, hdr.b));
+        float alpha = max(shadowOcc * edgeFade, clamp(smoothstep(0.004, 0.20, peak) * 0.96 * edgeFade, 0.0, 1.0)) * clamp(uOpacity, 0.0, 1.0);
+        hdr = mix(hdr, vec3(0.0), shadowOcc * (1.0 - beltOcc));
+
+        gl_FragColor = vec4(hdr, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.NormalBlending
+  });
+
+  const bhMesh = new THREE.Mesh(new THREE.PlaneGeometry(168, 168), horizonSgrAMat);
+  bhMesh.name = "horizonSgrAMesh";
+  bhMesh.renderOrder = 3;
+  coreGroup.add(bhMesh);
 
   bandMesh.add(coreGroup);
   return group;
@@ -630,17 +796,19 @@ function updateSolarPositions(delta: number, elapsed: number): void {
     if (entry.key === "sun") continue;
 
     if (!orbitalPaused) {
-      const speedFactor = appViewMode === "planet" && focusedPlanetKey === entry.key ? 0.35 : 1.0;
+      const isFocusedMoon = appViewMode === "planet" && focusedPlanetKey === "earth" && entry.key === "moon";
+      const speedFactor = isFocusedMoon || (appViewMode === "planet" && focusedPlanetKey === entry.key) ? 0.35 : 1.0;
       entry.orbitAngle += delta * entry.orbitSpeed * speedFactor;
     }
 
     if (entry.key === "moon" && earthEntry) {
-      const a = appViewMode === "planet" && focusedPlanetKey === "earth" ? -0.18 : 0.25 + elapsed * VISUAL_ORBIT_SPEEDS.moon;
+      const a = entry.orbitAngle;
       entry.root.position.set(
         earthEntry.root.position.x + Math.cos(a) * entry.orbitRadius,
         earthEntry.root.position.y + Math.sin(a) * entry.orbitRadius * Math.sin(entry.inclination),
         earthEntry.root.position.z + Math.sin(a) * entry.orbitRadius
       );
+      // Tidally locked to Earth while riding with Earth around the Sun
       entry.mesh.rotation.y = -a + Math.PI * 0.3;
     } else {
       entry.root.position.set(
@@ -838,7 +1006,8 @@ function focusPlanetCloseUp(key: string): void {
   }
 
   const entry = getBodyEntry(key);
-  if (!entry || !scaleController) return;
+  const deepTarget = !entry ? deepSpaceObjects?.targets.get(key) : undefined;
+  if ((!entry && !deepTarget) || !scaleController) return;
 
   selectedBodyKey = key;
   focusedPlanetKey = key;
@@ -848,7 +1017,10 @@ function focusPlanetCloseUp(key: string): void {
   if (previewRenderer) previewRenderer.setTarget(key);
 
   const wp = new THREE.Vector3();
-  entry.root.getWorldPosition(wp);
+  const focusRoot = entry ? entry.root : deepTarget!.root;
+  const focusRadius = entry ? entry.displayRadius : deepTarget!.displayRadius;
+  const focusName = entry ? entry.metadata.name : (CELESTIAL_DATABASE[key]?.title ?? key);
+  focusRoot.getWorldPosition(wp);
   const sunEntry = getBodyEntry("sun");
   const sunWorld = new THREE.Vector3();
   if (sunEntry) sunEntry.root.getWorldPosition(sunWorld);
@@ -863,37 +1035,38 @@ function focusPlanetCloseUp(key: string): void {
   const up = new THREE.Vector3(0, 1, 0);
   const tangent = new THREE.Vector3().crossVectors(up, outward).normalize();
 
-  const camDist = key === "saturn" ? entry.displayRadius * 5.2
-    : key === "earth" ? entry.displayRadius * 3.4
-    : key === "jupiter" ? entry.displayRadius * 4.4
-    : entry.displayRadius * 4.0;
+  const camDist = key === "saturn" ? focusRadius * 5.2
+    : key === "earth" ? focusRadius * 3.4
+    : key === "jupiter" ? focusRadius * 4.4
+    : key === "voyager1" ? focusRadius * 3.6
+    : key === "haumea" ? focusRadius * 4.8
+    : focusRadius * 4.0;
 
-  const camOffset = outward.clone().multiplyScalar(camDist * 0.88)
-    .addScaledVector(tangent, camDist * 0.42)
-    .addScaledVector(up, camDist * 0.24);
+  const camOffset = outward.clone().multiplyScalar(camDist * (key === "voyager1" ? -0.62 : 0.88))
+    .addScaledVector(tangent, camDist * (key === "voyager1" ? 0.72 : 0.42))
+    .addScaledVector(up, camDist * (key === "voyager1" ? 0.30 : 0.24));
   const camPos = wp.clone().add(camOffset);
 
   // Shift target left in screen space so the hero planet stays clear of the left Inspector card
   const viewDir = wp.clone().sub(camPos).normalize();
   const screenRight = new THREE.Vector3().crossVectors(viewDir, up).normalize();
-  const targetPos = wp.clone().addScaledVector(screenRight, -entry.displayRadius * (key === "earth" ? 0.32 : 0.42));
+  const targetPos = wp.clone().addScaledVector(screenRight, -focusRadius * (key === "earth" ? 0.32 : 0.42));
 
-  if (key === "earth") {
+  if (key === "earth" && entry) {
     const moon = getBodyEntry("moon");
     if (moon) {
-      moon.root.position.copy(entry.root.position)
-        .addScaledVector(screenRight, moon.orbitRadius * 0.92)
-        .addScaledVector(up, 0.2);
+      // Frame the Moon nicely beside Earth on arrival without freezing its orbit
+      moon.orbitAngle = Math.atan2(screenRight.z, screenRight.x);
     }
   }
 
   scaleController.flyTo(
     `planet-${key}`,
     {
-      name: `${entry.metadata.name} Close-Up`,
+      name: `${focusName} Close-Up`,
       cameraPosition: camPos,
       targetPosition: targetPos,
-      description: `${entry.metadata.name} close-up looking across the Solar System`
+      description: `${focusName} close-up view`
     },
     1.6
   );
@@ -937,14 +1110,19 @@ function setSpectralMode(mode: 0 | 1 | 2): void {
   currentSpectralMode = mode;
   if (milkyWay) milkyWay.setSpectralMode(mode);
   if (sagittariusA) sagittariusA.setSpectralMode(mode);
+  if (coreNebula) coreNebula.setSpectralMode(mode);
   if (dustLanes) dustLanes.setSpectralMode(mode);
   if (fermiBubbles) fermiBubbles.setSpectralMode(mode);
+  if (deepSky) deepSky.setSpectralMode(mode);
+  if (haloExtras) haloExtras.setSpectralMode(mode);
 
   if (galaxyBackdropGroup && galaxyTextures) {
     const map = mode === 1 ? galaxyTextures.infrared : mode === 2 ? galaxyTextures.radio : galaxyTextures.visible;
     const band = galaxyBackdropGroup.getObjectByName("bandMesh") as THREE.Mesh | undefined;
     if (band) (band.material as THREE.MeshBasicMaterial).map = map;
   }
+  if (horizonSgrAMat) horizonSgrAMat.uniforms.uSpectralMode.value = mode;
+  if (previewRenderer) previewRenderer.setSpectralMode(mode);
 
   ["#btn-spec-vis", "#btn-spec-ir", "#btn-spec-radio"].forEach((sel, idx) => {
     document.querySelector(sel)?.classList.toggle("active", idx === mode);
@@ -993,6 +1171,23 @@ function wireRaycasting(): void {
         }
       }
       return;
+    }
+
+    // Priority 1.5: Dwarf planets (Ceres, Haumea, Eris) & Voyager 1 probe
+    // Single click opens Inspector card; second click (or clicking portrait) flies close-up
+    if (deepSpaceObjects) {
+      const deepHits = raycaster.intersectObjects(deepSpaceObjects.hitTargets, false);
+      if (deepHits.length > 0) {
+        const key = deepHits[0].object.userData.bodyKey as string | undefined;
+        if (key) {
+          if (selectedBodyKey === key && appViewMode === "sol") {
+            focusPlanetCloseUp(key);
+          } else {
+            selectBody(key);
+          }
+          return;
+        }
+      }
     }
 
     // Priority 2: Moving Comets (larger transparent hit spheres for effortless clicking)
@@ -1074,8 +1269,12 @@ async function start(): Promise<void> {
   galaxyTextures = generateGalaxyTextureSet();
   const planetTextures = generateAllPlanetTextures();
 
-  // Macroscopic Milky Way 3D galaxy + dust + Sgr A* + Fermi bubbles
+  // Macroscopic Milky Way 3D galaxy + dust + Sgr A* + Fermi bubbles + deep-sky dome
   const perfConfig = perfManager.getConfig();
+  deepSky = createDeepSkyBackdrop();
+  deepSky.setTier(perfManager.getTier());
+  scene.add(deepSky.group);
+
   milkyWay = createMilkyWayStars({
     starCount: perfConfig.starCount,
     scaleFactor: GALAXY_SCALE,
@@ -1083,9 +1282,15 @@ async function start(): Promise<void> {
   });
   scene.add(milkyWay.group);
 
-  perfManager.onTierChange = (_tier, config) => {
+  haloExtras = createGalacticHaloExtras(GALAXY_SCALE, galaxyTextures.starSprite);
+  scene.add(haloExtras.group);
+
+  perfManager.onTierChange = (tier, config) => {
     const dpr = Math.min(window.devicePixelRatio || 1, config.maxPixelRatio);
     if (milkyWay) milkyWay.setDrawCount(config.starCount);
+    if (deepSky) deepSky.setTier(tier);
+    if (coreNebula) coreNebula.setTier(tier);
+    if (deepSpaceObjects) deepSpaceObjects.setTier(tier);
     bloomPass.enabled = config.bloomQuality > 0;
     renderer.setPixelRatio(dpr);
     composer.setPixelRatio(dpr);
@@ -1096,6 +1301,15 @@ async function start(): Promise<void> {
 
   sagittariusA = createSagittariusACore({ radius: 13.5, diskInnerRadius: 31.5, diskOuterRadius: 118.0 });
   scene.add(sagittariusA.group);
+
+  coreNebula = createGalacticCoreNebula({
+    scaleFactor: GALAXY_SCALE,
+    horizonRadius: 13.5,
+    iscoRadius: 31.5,
+    outerDiskRadius: 118.0
+  });
+  coreNebula.setTier(perfManager.getTier());
+  scene.add(coreNebula.group);
 
   dustLanes = createInterstellarDustLanes({ scaleFactor: GALAXY_SCALE, textures: galaxyTextures });
   scene.add(dustLanes.group);
@@ -1122,6 +1336,10 @@ async function start(): Promise<void> {
   cometsSystem = createCometsSystem(galaxyTextures.starSprite);
   cometsSystem.update(0.001, new THREE.Vector3(), 0);
   solarSystemGroup.add(cometsSystem.group);
+
+  deepSpaceObjects = createDeepSpaceObjects();
+  deepSpaceObjects.setTier(perfManager.getTier());
+  solarSystemGroup.add(deepSpaceObjects.group);
 
   buildSolarBodies(metadata, planetTextures, galaxyTextures.coronaSprite, galaxyTextures.starSprite);
   updateSolarPositions(0, 0);
@@ -1215,6 +1433,13 @@ async function start(): Promise<void> {
       dustLanes.group.visible = showMacroLayers;
       if (showMacroLayers) dustLanes.update(elapsed);
     }
+    if (deepSky) {
+      deepSky.update(camera.position, elapsed);
+    }
+    if (haloExtras) {
+      haloExtras.setVisible(showMacroLayers);
+      if (showMacroLayers) haloExtras.update(elapsed, macroFadeIn);
+    }
     if (fermiBubbles) {
       fermiBubbles.group.visible = showMacroLayers && (currentSpectralMode === 2 || appViewMode === "galaxy");
       if (fermiBubbles.group.visible) fermiBubbles.update(elapsed, camera.position);
@@ -1223,13 +1448,23 @@ async function start(): Promise<void> {
       sagittariusA.group.visible = showMacroLayers;
       if (showMacroLayers) sagittariusA.update(elapsed, camera.position);
     }
+    if (coreNebula) {
+      coreNebula.group.visible = showMacroLayers;
+      if (showMacroLayers) coreNebula.update(elapsed, camera.position);
+    }
 
     if (galaxyBackdropGroup) {
       const backdropFade = THREE.MathUtils.clamp(1.0 - transitionProgress / 0.45, 0, 1);
       galaxyBackdropGroup.visible = solarSystemGroup.visible && !showMacroLayers && backdropFade > 0.01;
       const horizonSgrA = galaxyBackdropGroup.getObjectByName("horizonSgrA");
       if (horizonSgrA) {
-        horizonSgrA.visible = appViewMode === "sol" && backdropFade > 0.25;
+        const showHorizon = appViewMode === "sol" && backdropFade > 0.25;
+        horizonSgrA.visible = showHorizon;
+        if (horizonSgrAMat && showHorizon) {
+          horizonSgrAMat.uniforms.uTime.value = elapsed;
+          horizonSgrAMat.uniforms.uOpacity.value =
+            THREE.MathUtils.clamp((backdropFade - 0.25) / 0.45, 0, 1) * 0.96;
+        }
       }
       const bandMesh = galaxyBackdropGroup.getObjectByName("bandMesh") as THREE.Mesh | undefined;
       if (bandMesh) {
@@ -1278,6 +1513,16 @@ async function start(): Promise<void> {
     if (cometsSystem) {
       cometsSystem.group.visible = appViewMode === "sol" || appViewMode === "planet";
     }
+    if (deepSpaceObjects) {
+      deepSpaceObjects.group.visible = appViewMode === "sol" || appViewMode === "planet";
+      if (solarSystemGroup.visible) {
+        const sunE = getBodyEntry("sun");
+        const sunW = new THREE.Vector3();
+        if (sunE) sunE.root.getWorldPosition(sunW);
+        else sunW.copy(solarSystemGroup.position);
+        deepSpaceObjects.update(delta, elapsed, sunW, orbitalPaused);
+      }
+    }
 
     // Keep Rust/WASM simulation stepping faithfully
     if (!orbitalPaused) {
@@ -1286,15 +1531,18 @@ async function start(): Promise<void> {
 
     if (solarSystemGroup.visible) {
       updateSolarPositions(delta, elapsed);
-      // Keep camera smoothly locked onto focused planet while orbiting
+      // Keep camera smoothly locked onto focused planet, dwarf planet, or Voyager 1 while orbiting
       if (appViewMode === "planet" && focusedPlanetKey && scaleController && !scaleController.isTransitioning) {
         const entry = getBodyEntry(focusedPlanetKey);
-        if (entry) {
+        const deepTarget = !entry ? deepSpaceObjects?.targets.get(focusedPlanetKey) : undefined;
+        const focusRoot = entry ? entry.root : deepTarget?.root;
+        const focusRadius = entry ? entry.displayRadius : (deepTarget?.displayRadius ?? 1);
+        if (focusRoot) {
           const wp = new THREE.Vector3();
-          entry.root.getWorldPosition(wp);
+          focusRoot.getWorldPosition(wp);
           const viewDir = wp.clone().sub(camera.position).normalize();
           const screenRight = new THREE.Vector3().crossVectors(viewDir, new THREE.Vector3(0, 1, 0)).normalize();
-          const targetOffset = screenRight.multiplyScalar(-entry.displayRadius * (focusedPlanetKey === "earth" ? 0.32 : 0.42));
+          const targetOffset = screenRight.multiplyScalar(-focusRadius * (focusedPlanetKey === "earth" ? 0.32 : 0.42));
           controls.target.lerp(wp.add(targetOffset), 0.08);
         }
       }

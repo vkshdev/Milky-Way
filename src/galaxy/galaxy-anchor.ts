@@ -136,8 +136,8 @@ export function getGalacticViewPresets(scaleFactor = 300.0): GalacticViewPresets
     },
     sagittariusA: {
       name: "Sagittarius A* (Core)",
-      cameraPosition: new THREE.Vector3(12 * (unit * 0.7), 24 * (unit * 0.7), 96 * (unit * 0.7)),
-      targetPosition: new THREE.Vector3(0, 0, 0),
+      cameraPosition: new THREE.Vector3(12.0 * unit, 16.5 * unit, 60.0 * unit),
+      targetPosition: new THREE.Vector3(-4.5 * unit, 0, 0),
       description: "Supermassive black hole at the center of the Milky Way."
     }
   };

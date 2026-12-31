@@ -75,9 +75,9 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
       float infallAngle = theta0 + uTime * 0.03 + (1.0 - cycle) * 8.0;
       float tidalSquash = smoothstep(R_HORIZON, R_CAPTURE * 0.7, inRadius);
       vec3 infallingPos = vec3(inRadius * cos(infallAngle), position.y * tidalSquash, inRadius * sin(infallAngle));
-      float blendWeight = smoothstep(R_CAPTURE, R_CAPTURE * 0.2, r0);
+      float blendWeight = 1.0 - smoothstep(R_CAPTURE * 0.2, R_CAPTURE, r0);
       finalPosKpc = mix(normalRotated, infallingPos, blendWeight);
-      infallFade = mix(1.0, smoothstep(0.0, 0.08, cycle) * smoothstep(1.0, 0.92, cycle), blendWeight);
+      infallFade = mix(1.0, smoothstep(0.0, 0.08, cycle) * (1.0 - smoothstep(0.92, 1.0, cycle)), blendWeight);
     }
 
     vInfallFade = infallFade;
@@ -109,13 +109,13 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
   vec3 blackbodyColor(float kelvin) {
     float t = clamp(kelvin, 2200.0, 42000.0) / 100.0;
     vec3 color;
-    color.r = t <= 66.0 ? 1.0 : clamp(pow((t - 60.0) / 100.0, -0.1332) * 1.29, 0.0, 1.0);
+    color.r = t <= 66.0 ? 1.0 : clamp(pow(max((t - 60.0) / 100.0, 0.0001), -0.1332) * 1.29, 0.0, 1.0);
     color.g = t <= 66.0
-      ? clamp(99.47 * log(t) - 161.12, 0.0, 255.0) / 255.0
-      : clamp(288.12 * pow(t - 60.0, -0.0755), 0.0, 255.0) / 255.0;
+      ? clamp(99.47 * log(max(t, 0.0001)) - 161.12, 0.0, 255.0) / 255.0
+      : clamp(288.12 * pow(max(t - 60.0, 0.0001), -0.0755), 0.0, 255.0) / 255.0;
     if (t >= 66.0) color.b = 1.0;
     else if (t <= 19.0) color.b = 0.0;
-    else color.b = clamp(138.52 * log(t - 10.0) - 305.04, 0.0, 255.0) / 255.0;
+    else color.b = clamp(138.52 * log(max(t - 10.0, 0.0001)) - 305.04, 0.0, 255.0) / 255.0;
     return color;
   }
 
@@ -125,7 +125,7 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
     if (distSq > 0.25) discard;
 
     float core = exp(-58.0 * distSq);
-    float halo = exp(-20.0 * sqrt(distSq));
+    float halo = exp(-20.0 * sqrt(max(distSq, 0.0)));
     float alpha = (core * 0.92 + halo * 0.10) * uOpacity * vInfallFade;
 
     float temperature = vStellarParams.x;
@@ -155,7 +155,7 @@ export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance
   const discMat = new THREE.MeshBasicMaterial({
     map: options.textures.visible,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.82,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide
@@ -165,12 +165,12 @@ export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance
   discMesh.position.y = -0.5;
   group.add(discMesh);
 
-  // Subtle warm volumetric central bulge haze plane so core glows richly in 3D overview
+  // Subtle warm volumetric central bulge haze plane (toned low so core stays golden-amber, never a blinding Sun)
   const bulgeGlowMat = new THREE.MeshBasicMaterial({
     map: options.textures.coronaSprite,
-    color: new THREE.Color("#ffdca4"),
+    color: new THREE.Color("#e8b878"),
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.20,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide
@@ -293,7 +293,7 @@ export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance
   points.frustumCulled = false;
   group.add(points);
 
-  let currentDiscOpacity = 0.94;
+  let currentDiscOpacity = 0.82;
 
   return {
     group,
@@ -311,13 +311,13 @@ export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance
       material.uniforms.uSpectralMode.value = mode;
       if (mode === 1) {
         discMat.map = options.textures.infrared;
-        bulgeGlowMat.color.set("#ff9b42");
+        bulgeGlowMat.color.set("#e88432");
       } else if (mode === 2) {
         discMat.map = options.textures.radio;
-        bulgeGlowMat.color.set("#7c4dff");
+        bulgeGlowMat.color.set("#6d46d8");
       } else {
         discMat.map = options.textures.visible;
-        bulgeGlowMat.color.set("#ffdca4");
+        bulgeGlowMat.color.set("#e8b878");
       }
       discMat.needsUpdate = true;
     },
@@ -325,9 +325,9 @@ export function createMilkyWayStars(options: GalaxyOptions): GalaxyStarsInstance
       material.uniforms.uOpacity.value = opacity;
     },
     setDiscIntensity: (intensity: number) => {
-      currentDiscOpacity = intensity;
+      currentDiscOpacity = Math.min(intensity, 0.86);
       discMat.opacity = currentDiscOpacity;
-      bulgeGlowMat.opacity = currentDiscOpacity * 0.24;
+      bulgeGlowMat.opacity = currentDiscOpacity * 0.18;
     },
     setDrawCount: (count: number) => {
       geometry.setDrawRange(0, Math.min(count, starCount));
