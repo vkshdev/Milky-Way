@@ -23,7 +23,7 @@ import {
   type GalacticHaloExtrasInstance,
   type GalacticCoreNebulaInstance
 } from "./galaxy/index.ts";
-import { createSagittariusACore } from "./shaders/index.ts";
+import { createCameraGlarePass, createSagittariusACore } from "./shaders/index.ts";
 import { ScaleController } from "./camera/index.ts";
 import { GalacticRadar, SceneLabels, TargetInspector, type LabelAnchor } from "./ui/index.ts";
 import { PerformanceManager } from "./performance/index.ts";
@@ -81,6 +81,7 @@ export interface BodyVisualEntry {
   orbitAngle: number;
   orbitSpeed: number;
   inclination: number;
+  moonSystem?: AttachedMoonSystem;
 }
 
 type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core";
@@ -156,6 +157,9 @@ const bloomPass = new UnrealBloomPass(
 );
 bloomPass.enabled = perfManager.getConfig().bloomQuality > 0;
 composer.addPass(bloomPass);
+
+const glareController = createCameraGlarePass();
+composer.addPass(glareController.pass);
 
 const outputPass = new OutputPass();
 composer.addPass(outputPass);
@@ -737,12 +741,14 @@ function buildSolarBodies(
 
     solarSystemGroup.add(root);
 
+    let moonSystem: AttachedMoonSystem | undefined;
     if (!isSun && !isMoon) {
       orbitGuidesGroup!.add(createOrbitGuide(orbitRadius, inclination, 0.24, 256));
       const moonSys = createPlanetMoons(key, starSprite);
       if (moonSys) {
         root.add(moonSys.group);
         planetMoonSystems.push(moonSys);
+        moonSystem = moonSys;
       }
     }
 
@@ -764,7 +770,8 @@ function buildSolarBodies(
       orbitRadius,
       orbitAngle,
       orbitSpeed,
-      inclination
+      inclination,
+      moonSystem
     });
   });
 
@@ -778,6 +785,115 @@ function buildSolarBodies(
 
 function getBodyEntry(key: string): BodyVisualEntry | undefined {
   return bodyEntries.find((e) => e.key === key);
+}
+
+const _cullFrustum = new THREE.Frustum();
+const _cullMatrix = new THREE.Matrix4();
+const _cullSphere = new THREE.Sphere();
+const _cullPos = new THREE.Vector3();
+
+function updateViewFrustum(): void {
+  camera.updateMatrixWorld();
+  _cullMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _cullFrustum.setFromProjectionMatrix(_cullMatrix);
+}
+
+function isSphereInView(worldCenter: THREE.Vector3, radius: number): boolean {
+  _cullSphere.set(worldCenter, radius);
+  return _cullFrustum.intersectsSphere(_cullSphere);
+}
+
+const _glareSourceWorld = new THREE.Vector3();
+const _glareProj = new THREE.Vector3();
+const _glareCamFwd = new THREE.Vector3();
+const _glareToSrc = new THREE.Vector3();
+const _glarePlanetWorld = new THREE.Vector3();
+const _glareUv = new THREE.Vector2(0.5, 0.5);
+const _glareOcclVec = new THREE.Vector3();
+
+function computeCameraGlareTarget(
+  showMacroLayers: boolean,
+  isAndromeda: boolean
+): { intensity: number; uv: THREE.Vector2; color: string; holeRadius: number } {
+  camera.getWorldDirection(_glareCamFwd);
+  let hasSource = false;
+  let maxDist = 0;
+  let color = "#ffefd2";
+  let holeRadius = 0.0;
+  let distFade = 1.0;
+
+  if (solarSystemGroup.visible) {
+    const sunE = getBodyEntry("sun");
+    if (sunE) {
+      sunE.root.getWorldPosition(_glareSourceWorld);
+      hasSource = true;
+      maxDist = _glareSourceWorld.distanceTo(camera.position);
+      distFade = THREE.MathUtils.lerp(0.84, 0.34, THREE.MathUtils.clamp((maxDist - 25) / 480, 0, 1));
+      color = "#fff0d1";
+      holeRadius = 0.0;
+    }
+  } else if (showMacroLayers && sagittariusA && sagittariusA.group.visible) {
+    _glareSourceWorld.set(0, 0, 0);
+    maxDist = camera.position.length();
+    // Fade glare completely to 0 before galactic overview so Sgr A* never blows out like a Sun
+    distFade = (1.0 - THREE.MathUtils.smoothstep(maxDist, 460, 1280)) * 0.52;
+    if (distFade > 0.01) {
+      hasSource = true;
+      color = currentSpectralMode === 2 ? "#6ee2ff" : "#ffd28a";
+      const approxShadowWorld = 34.0;
+      const halfHWorld = Math.max(1.0, Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * maxDist);
+      holeRadius = THREE.MathUtils.clamp(approxShadowWorld / (halfHWorld * 2.0), 0.015, 0.24);
+    }
+  } else if (isAndromeda && andromedaGalaxy) {
+    _glareSourceWorld.copy(andromedaGalaxy.worldPosition);
+    maxDist = camera.position.distanceTo(_glareSourceWorld);
+    distFade = (1.0 - THREE.MathUtils.smoothstep(maxDist, 460, 1280)) * 0.52;
+    if (distFade > 0.01) {
+      hasSource = true;
+      color = currentSpectralMode === 2 ? "#7cd8ff" : "#ffd28a";
+      const approxShadowWorld = 34.0;
+      const halfHWorld = Math.max(1.0, Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * maxDist);
+      holeRadius = THREE.MathUtils.clamp(approxShadowWorld / (halfHWorld * 2.0), 0.015, 0.24);
+    }
+  }
+
+  if (!hasSource) {
+    return { intensity: 0, uv: _glareUv, color, holeRadius: 0 };
+  }
+
+  _glareToSrc.copy(_glareSourceWorld).sub(camera.position).normalize();
+  const facing = _glareCamFwd.dot(_glareToSrc);
+  const viewFade = THREE.MathUtils.smoothstep(facing, 0.58, 0.99);
+  if (viewFade <= 0.005) {
+    return { intensity: 0, uv: _glareUv, color, holeRadius: 0 };
+  }
+
+  // Smoothly dim Sun glare if a planet sits directly in front of the Sun along the camera ray
+  let occlusion = 1.0;
+  if (solarSystemGroup.visible) {
+    for (const entry of bodyEntries) {
+      if (entry.key === "sun" || entry.key === "moon") continue;
+      entry.root.getWorldPosition(_glarePlanetWorld);
+      _glareOcclVec.copy(_glarePlanetWorld).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        const r = entry.displayRadius * 1.15;
+        if (perpSq < r * r) {
+          const edge = Math.sqrt(perpSq) / r;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  }
+
+  _glareProj.copy(_glareSourceWorld).project(camera);
+  _glareUv.set(_glareProj.x * 0.5 + 0.5, _glareProj.y * 0.5 + 0.5);
+  const edgeX = 1.0 - THREE.MathUtils.smoothstep(Math.abs(_glareProj.x), 0.85, 1.32);
+  const edgeY = 1.0 - THREE.MathUtils.smoothstep(Math.abs(_glareProj.y), 0.85, 1.32);
+  const intensity = distFade * viewFade * occlusion * edgeX * edgeY;
+
+  return { intensity, uv: _glareUv, color, holeRadius };
 }
 
 function updateSolarPositions(delta: number, elapsed: number): void {
@@ -1501,6 +1617,10 @@ async function start(): Promise<void> {
     }
 
     // Smooth non-overlapping handoff far past Neptune & Outer Kuiper Belt (1150 -> 2400)
+    controls.update();
+    updateViewFrustum();
+
+    // Scale + camera-frustum visibility culling: only render/update objects inside view cone & scale
     const isAndromeda = appViewMode === "andromeda" || appViewMode === "m31Core";
     const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && transitionProgress > 0.90);
     const showMacroLayers = !isAndromeda && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
@@ -1509,19 +1629,26 @@ async function start(): Promise<void> {
     if (isAndromeda && camera.far < 78000) {
       camera.far = 78000;
       camera.updateProjectionMatrix();
+      updateViewFrustum();
     }
 
     const macroFadeIn = isGalaxyMacro || appViewMode === "sgrA"
       ? 1.0
       : THREE.MathUtils.clamp((transitionProgress - 0.48) / 0.36, 0, 1);
 
+    const mwInView = (showMacroLayers || isAndromeda) && isSphereInView(_cullPos.set(0, 0, 0), 5800);
+    const sgrAInView = showMacroLayers && isSphereInView(_cullPos.set(0, 0, 0), 235);
+    const nebulaInView = showMacroLayers && isSphereInView(_cullPos.set(0, 0, 0), 1950);
+    const m31InView = isAndromeda && !!andromedaGalaxy && isSphereInView(andromedaGalaxy.worldPosition, 5900);
+    const m31CoreInView = m31InView && !!andromedaGalaxy && isSphereInView(andromedaGalaxy.worldPosition, 260);
+
     if (andromedaGalaxy) {
-      andromedaGalaxy.group.visible = isAndromeda;
-      if (isAndromeda) andromedaGalaxy.update(elapsed, camera.position, true);
+      andromedaGalaxy.group.visible = m31InView;
+      if (m31InView) andromedaGalaxy.update(elapsed, camera.position, true, m31CoreInView);
     }
     if (milkyWay) {
-      milkyWay.group.visible = showMacroLayers || isAndromeda;
-      if (milkyWay.group.visible) {
+      milkyWay.group.visible = mwInView;
+      if (mwInView) {
         const mFade = isAndromeda ? (appViewMode === "m31Core" ? 0.32 : 0.90) : macroFadeIn;
         milkyWay.setDiscIntensity((appViewMode === "galaxy" ? 0.96 : isAndromeda ? 0.88 : 0.72) * mFade);
         milkyWay.setOpacity(0.92 * mFade);
@@ -1529,27 +1656,27 @@ async function start(): Promise<void> {
       }
     }
     if (dustLanes) {
-      dustLanes.group.visible = showMacroLayers;
-      if (showMacroLayers) dustLanes.update(elapsed);
+      dustLanes.group.visible = mwInView && showMacroLayers;
+      if (dustLanes.group.visible) dustLanes.update(elapsed);
     }
     if (deepSky) {
       deepSky.update(camera.position, elapsed);
     }
     if (haloExtras) {
-      haloExtras.setVisible(showMacroLayers);
-      if (showMacroLayers) haloExtras.update(elapsed, macroFadeIn);
+      haloExtras.setVisible(mwInView && showMacroLayers);
+      if (haloExtras.group.visible) haloExtras.update(elapsed, macroFadeIn);
     }
     if (fermiBubbles) {
-      fermiBubbles.group.visible = showMacroLayers && (currentSpectralMode === 2 || appViewMode === "galaxy");
+      fermiBubbles.group.visible = showMacroLayers && (currentSpectralMode === 2 || appViewMode === "galaxy") && isSphereInView(_cullPos.set(0, 0, 0), 3200);
       if (fermiBubbles.group.visible) fermiBubbles.update(elapsed, camera.position);
     }
     if (sagittariusA) {
-      sagittariusA.group.visible = showMacroLayers;
-      if (showMacroLayers) sagittariusA.update(elapsed, camera.position);
+      sagittariusA.group.visible = sgrAInView;
+      if (sgrAInView) sagittariusA.update(elapsed, camera.position);
     }
     if (coreNebula) {
-      coreNebula.group.visible = showMacroLayers;
-      if (showMacroLayers) coreNebula.update(elapsed, camera.position);
+      coreNebula.group.visible = nebulaInView;
+      if (nebulaInView) coreNebula.update(elapsed, camera.position);
     }
 
     if (galaxyBackdropGroup) {
@@ -1557,20 +1684,31 @@ async function start(): Promise<void> {
       galaxyBackdropGroup.visible = solarSystemGroup.visible && !showMacroLayers && backdropFade > 0.01;
       const horizonSgrA = galaxyBackdropGroup.getObjectByName("horizonSgrA");
       if (horizonSgrA) {
-        const showHorizon = appViewMode === "sol" && backdropFade > 0.25;
-        horizonSgrA.visible = showHorizon;
-        if (horizonSgrAMat && showHorizon) {
+        let horizonVisible = false;
+        if (galaxyBackdropGroup.visible && appViewMode === "sol" && backdropFade > 0.25) {
+          horizonSgrA.getWorldPosition(_cullPos);
+          horizonVisible = isSphereInView(_cullPos, 150);
+        }
+        horizonSgrA.visible = horizonVisible;
+        if (horizonSgrAMat && horizonVisible) {
           horizonSgrAMat.uniforms.uTime.value = elapsed;
           horizonSgrAMat.uniforms.uOpacity.value =
             THREE.MathUtils.clamp((backdropFade - 0.25) / 0.45, 0, 1) * 0.96;
         }
       }
       const bandMesh = galaxyBackdropGroup.getObjectByName("bandMesh") as THREE.Mesh | undefined;
-      if (bandMesh) {
+      if (bandMesh && galaxyBackdropGroup.visible) {
         (bandMesh.material as THREE.MeshBasicMaterial).opacity =
           (appViewMode === "planet" ? 0.52 : 0.78) * backdropFade;
       }
     }
+
+    const isInnerPlanetCloseUp =
+      appViewMode === "planet" &&
+      (focusedPlanetKey === "mercury" ||
+        focusedPlanetKey === "venus" ||
+        focusedPlanetKey === "earth" ||
+        focusedPlanetKey === "mars");
 
     if (gravityFieldGroup) {
       gravityFieldGroup.visible = appViewMode === "sol" || appViewMode === "planet";
@@ -1593,27 +1731,27 @@ async function start(): Promise<void> {
       orbitGuidesGroup.visible = appViewMode === "sol" || appViewMode === "planet";
     }
     if (asteroidBelt) {
-      asteroidBelt.group.visible = appViewMode === "sol" || appViewMode === "planet";
+      asteroidBelt.group.visible = solarSystemGroup.visible;
+      // Hide dense rocky meshes only during very tight inner-planet close-up (dust ring stays subtly visible)
+      asteroidBelt.rocks.visible = !isInnerPlanetCloseUp || focusedPlanetKey === "mars";
       if (!orbitalPaused && asteroidBelt.group.visible) asteroidBelt.update(delta);
     }
     if (kuiperBelt) {
-      kuiperBelt.group.visible = appViewMode === "sol" || appViewMode === "planet";
+      // Kuiper Belt is 30-50 AU out — cull completely during inner-planet close-ups
+      kuiperBelt.group.visible = solarSystemGroup.visible && !isInnerPlanetCloseUp;
       if (!orbitalPaused && kuiperBelt.group.visible) kuiperBelt.update(delta);
     }
-    if (!orbitalPaused && solarSystemGroup.visible) {
-      for (const sys of planetMoonSystems) {
-        sys.update(delta);
-      }
-      if (cometsSystem) {
+    if (solarSystemGroup.visible) {
+      if (!orbitalPaused && cometsSystem) {
         const sunE = getBodyEntry("sun");
         cometsSystem.update(delta, sunE ? sunE.root.position : new THREE.Vector3(), elapsed);
       }
     }
     if (cometsSystem) {
-      cometsSystem.group.visible = appViewMode === "sol" || appViewMode === "planet";
+      cometsSystem.group.visible = solarSystemGroup.visible;
     }
     if (deepSpaceObjects) {
-      deepSpaceObjects.group.visible = appViewMode === "sol" || appViewMode === "planet";
+      deepSpaceObjects.group.visible = solarSystemGroup.visible;
       if (solarSystemGroup.visible) {
         const sunE = getBodyEntry("sun");
         const earthE = getBodyEntry("earth");
@@ -1632,6 +1770,22 @@ async function start(): Promise<void> {
 
     if (solarSystemGroup.visible) {
       updateSolarPositions(delta, elapsed);
+      // Frustum + distance cull individual planets & 288+ moon swarms every frame
+      for (const entry of bodyEntries) {
+        entry.root.getWorldPosition(_cullPos);
+        const dist = camera.position.distanceTo(_cullPos);
+        const cullRadius = entry.key === "saturn" ? entry.displayRadius * 3.8 : entry.displayRadius * 3.2;
+        const bodyVisible = isSphereInView(_cullPos, Math.max(4.5, cullRadius));
+        entry.root.visible = bodyVisible;
+        if (entry.moonSystem) {
+          const moonMaxDist = appViewMode === "planet" ? 210 : 520;
+          const moonsVisible = bodyVisible && dist < moonMaxDist && isSphereInView(_cullPos, 24);
+          entry.moonSystem.group.visible = moonsVisible;
+          if (!orbitalPaused && moonsVisible) {
+            entry.moonSystem.update(delta);
+          }
+        }
+      }
       // Keep camera smoothly locked onto focused planet, dwarf planet, or Voyager 1 while orbiting
       if (appViewMode === "planet" && focusedPlanetKey && scaleController && !scaleController.isTransitioning) {
         const entry = getBodyEntry(focusedPlanetKey);
@@ -1658,9 +1812,18 @@ async function start(): Promise<void> {
       previewRenderer.render(elapsed, delta * 3);
     }
 
-    controls.update();
     updateSceneLabels();
     if (bloomPass.enabled) {
+      const glareTarget = computeCameraGlareTarget(showMacroLayers, isAndromeda);
+      glareController.update(
+        glareTarget.intensity,
+        glareTarget.uv,
+        glareTarget.color,
+        window.innerWidth / Math.max(1, window.innerHeight),
+        glareTarget.holeRadius,
+        elapsed,
+        delta
+      );
       composer.render();
     } else {
       renderer.render(scene, camera);

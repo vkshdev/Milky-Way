@@ -11,7 +11,7 @@ export interface AndromedaInstance {
   coreCameraPosition: THREE.Vector3;
   coreTargetPosition: THREE.Vector3;
   coreHitTarget: THREE.Mesh;
-  update: (elapsed: number, cameraPosition: THREE.Vector3, active: boolean) => void;
+  update: (elapsed: number, cameraPosition: THREE.Vector3, active: boolean, coreInFrustum?: boolean) => void;
   setSpectralMode: (mode: 0 | 1 | 2) => void;
   setTier: (tier: PerformanceTier) => void;
 }
@@ -669,7 +669,7 @@ export function createAndromedaGalaxy(scaleFactor = 300.0): AndromedaInstance {
     coreCameraPosition,
     coreTargetPosition,
     coreHitTarget,
-    update: (elapsed: number, camWorldPos: THREE.Vector3, active: boolean) => {
+    update: (elapsed: number, camWorldPos: THREE.Vector3, active: boolean, coreInFrustum = true) => {
       discMesh.rotation.z = elapsed * 0.008;
       stars.rotation.y = elapsed * 0.008;
       starMat.uniforms.uTime.value = elapsed;
@@ -679,7 +679,7 @@ export function createAndromedaGalaxy(scaleFactor = 300.0): AndromedaInstance {
       const localDist = camWorldPos.distanceTo(worldPosition);
       // Smooth crossfade from Andromeda macro disc -> M31* double-nucleus black hole close-up
       const coreMix = 1.0 - THREE.MathUtils.smoothstep(localDist, 820, 2150);
-      const showCore = localDist < 2600;
+      const showCore = localDist < 2600 && coreInFrustum;
 
       discMat.opacity = THREE.MathUtils.lerp(0.94, 0.20, coreMix);
       starMat.uniforms.uStarOpacity.value = THREE.MathUtils.lerp(1.0, 0.32, coreMix);
