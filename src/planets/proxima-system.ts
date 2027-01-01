@@ -463,10 +463,13 @@ function generateProximaBTextures(): {
 
   const albedo = new THREE.CanvasTexture(cDay);
   albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.anisotropy = 8;
   const nightIce = new THREE.CanvasTexture(cNight);
   nightIce.colorSpace = THREE.SRGBColorSpace;
+  nightIce.anisotropy = 8;
   const clouds = new THREE.CanvasTexture(cCloud);
   clouds.colorSpace = THREE.SRGBColorSpace;
+  clouds.anisotropy = 8;
   return { albedo, nightIce, clouds };
 }
 
@@ -564,9 +567,9 @@ export function createProximaCentauriSystem(
   coronaSprite: THREE.Texture
 ): ProximaSystemInstance {
   const dir = getProximaDirection();
+  // Exact proportional exoplanet neighborhood scale: 4.24 LY -> 436.3 units/LY (macro beacon: 62 units/LY)
   const worldPosition = solarGalacticPos.clone().addScaledVector(dir, 1850);
-  // Subtle companion beacon offset beside Sol inside the Orion Spur in Milky Way overview
-  const beaconPosition = solarGalacticPos.clone().addScaledVector(dir, 340);
+  const beaconPosition = solarGalacticPos.clone().addScaledVector(dir, 263);
 
   const group = new THREE.Group();
   group.name = "ProximaCentauriSystem";

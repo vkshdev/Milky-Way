@@ -6,7 +6,10 @@ export interface LabelAnchor {
   subtext?: string;
   worldPos: THREE.Vector3;
   stemHeight?: number;
-  style: "vertical" | "arm-left" | "arm-right" | "core" | "sol-beacon" | "earth-rim";
+  stemDx?: number;
+  stemDy?: number;
+  dotColor?: string;
+  style: "vertical" | "arm-left" | "arm-right" | "core" | "sol-beacon" | "earth-rim" | "system-beacon";
   interactive?: boolean;
 }
 
@@ -56,6 +59,10 @@ export class SceneLabels {
       el.className = "scene-label-btn";
       el.dataset.key = anchor.key;
       el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.onLabelClick(anchor.key);
+      });
+      el.addEventListener("dblclick", (e) => {
         e.stopPropagation();
         this.onLabelClick(anchor.key);
       });
@@ -154,6 +161,20 @@ export class SceneLabels {
         el.style.left = `${(tx + 6).toFixed(1)}px`;
         el.style.top = `${ty.toFixed(1)}px`;
         el.style.transform = "translate(0, -50%)";
+      } else if (anchor.style === "system-beacon") {
+        const dx = anchor.stemDx ?? 0;
+        const dy = anchor.stemDy ?? -36;
+        const tx = sx + dx;
+        const ty = sy + dy;
+        const col = anchor.dotColor ?? "#d8e6ff";
+        svgParts.push(
+          `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="6.5" fill="rgba(255,255,255,0.08)" stroke="${col}" stroke-width="1.15" stroke-opacity="0.88"/>`,
+          `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="2.2" fill="${col}"/>`,
+          `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="rgba(235,240,250,0.72)" stroke-width="1"/>`
+        );
+        el.style.left = `${(tx + (dx < -4 ? -6 : 6)).toFixed(1)}px`;
+        el.style.top = `${ty.toFixed(1)}px`;
+        el.style.transform = dx < -4 ? "translate(-100%, -50%)" : Math.abs(dx) <= 4 ? "translate(-50%, -100%)" : "translate(0, -50%)";
       }
     }
 

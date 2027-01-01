@@ -37,6 +37,18 @@ import {
   createCometsSystem,
   createDeepSpaceObjects,
   createProximaCentauriSystem,
+  createBarnardStarSystem,
+  createEpsilonEridaniSystem,
+  createTauCetiSystem,
+  createTrappistSystem,
+  createKepler90System,
+  createAlphaCentauriSystem,
+  createTeegardenSystem,
+  createRoss128System,
+  createL9859System,
+  createGJ667CSystem,
+  createLHS1140System,
+  createK218System,
   createAtmosphereMaterial,
   createEarthCloudsMaterial,
   createEarthMaterial,
@@ -50,6 +62,14 @@ import {
   type CometsSystemInstance,
   type DeepSpaceObjectsInstance,
   type ProximaSystemInstance,
+  type BarnardSystemInstance,
+  type EpsilonEridaniSystemInstance,
+  type TauCetiSystemInstance,
+  type TrappistSystemInstance,
+  type Kepler90SystemInstance,
+  type AlphaCentauriSystemInstance,
+  type TeegardenSystemInstance,
+  type SimpleExoplanetSystemInstance,
   type EarthTextureBundle,
   type PlanetTextureBundle
 } from "./planets/index.ts";
@@ -86,7 +106,7 @@ export interface BodyVisualEntry {
   moonSystem?: AttachedMoonSystem;
 }
 
-type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core" | "proxima";
+type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core" | "proxima" | "barnard" | "epsilon" | "tauCeti" | "trappist" | "kepler90" | "alphaCen" | "teegarden" | "ross128" | "l9859" | "gj667c" | "lhs1140" | "k218";
 
 const GALAXY_SCALE = 300.0;
 
@@ -223,6 +243,18 @@ let andromedaGalaxy: AndromedaInstance | null = null;
 let haloExtras: GalacticHaloExtrasInstance | null = null;
 let deepSpaceObjects: DeepSpaceObjectsInstance | null = null;
 let proximaSystem: ProximaSystemInstance | null = null;
+let barnardSystem: BarnardSystemInstance | null = null;
+let epsilonSystem: EpsilonEridaniSystemInstance | null = null;
+let tauCetiSystem: TauCetiSystemInstance | null = null;
+let trappistSystem: TrappistSystemInstance | null = null;
+let kepler90System: Kepler90SystemInstance | null = null;
+let alphaCenSystem: AlphaCentauriSystemInstance | null = null;
+let teegardenSystem: TeegardenSystemInstance | null = null;
+let ross128System: SimpleExoplanetSystemInstance | null = null;
+let l9859System: SimpleExoplanetSystemInstance | null = null;
+let gj667cSystem: SimpleExoplanetSystemInstance | null = null;
+let lhs1140System: SimpleExoplanetSystemInstance | null = null;
+let k218System: SimpleExoplanetSystemInstance | null = null;
 const planetMoonSystems: AttachedMoonSystem[] = [];
 let galaxyBackdropGroup: THREE.Group | null = null;
 let horizonSgrAMat: THREE.ShaderMaterial | null = null;
@@ -238,6 +270,7 @@ let selectedBodyKey = "earth"; // Default startup planet per user preference
 let focusedPlanetKey: string | null = null;
 let orbitalPaused = false;
 let currentSpectralMode: 0 | 1 | 2 = 0;
+let lastTransitionProgress = 0;
 
 // Deep space local pinpoint starfield
 function createLocalStarfield(starSprite: THREE.Texture): THREE.Points {
@@ -817,7 +850,19 @@ const _glareOcclVec = new THREE.Vector3();
 function computeCameraGlareTarget(
   showMacroLayers: boolean,
   isAndromeda: boolean,
-  isProxima: boolean
+  isProxima: boolean,
+  isBarnard: boolean,
+  isEpsilon: boolean,
+  isTauCeti: boolean,
+  isTrappist: boolean,
+  isKepler90: boolean,
+  isAlphaCen: boolean,
+  isTeegarden: boolean,
+  isRoss128: boolean,
+  isL9859: boolean,
+  isGJ667C: boolean,
+  isLHS1140: boolean,
+  isK218: boolean
 ): { intensity: number; uv: THREE.Vector2; color: string; holeRadius: number } {
   camera.getWorldDirection(_glareCamFwd);
   let hasSource = false;
@@ -826,7 +871,86 @@ function computeCameraGlareTarget(
   let holeRadius = 0.0;
   let distFade = 1.0;
 
-  if (isProxima && proximaSystem) {
+  if (isK218 && k218System) {
+    k218System.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff8c4e";
+  } else if (isGJ667C && gj667cSystem) {
+    gj667cSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff8e52";
+  } else if (isLHS1140 && lhs1140System) {
+    lhs1140System.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff8c4e";
+  } else if (isRoss128 && ross128System) {
+    ross128System.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff9b5e";
+  } else if (isL9859 && l9859System) {
+    l9859System.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff8c4c";
+  } else if (isTeegarden && teegardenSystem) {
+    teegardenSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff8654";
+    holeRadius = 0.0;
+  } else if (isAlphaCen && alphaCenSystem) {
+    alphaCenSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.78, 0.34, THREE.MathUtils.clamp((maxDist - 22) / 180, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ffe6ad";
+    holeRadius = 0.0;
+  } else if (isKepler90 && kepler90System) {
+    kepler90System.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.78, 0.34, THREE.MathUtils.clamp((maxDist - 22) / 180, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#fff0c2";
+    holeRadius = 0.0;
+  } else if (isTrappist && trappistSystem) {
+    trappistSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.72, 0.30, THREE.MathUtils.clamp((maxDist - 18) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ff7e52";
+    holeRadius = 0.0;
+  } else if (isTauCeti && tauCetiSystem) {
+    tauCetiSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.76, 0.34, THREE.MathUtils.clamp((maxDist - 22) / 180, 0, 1));
+    color = currentSpectralMode === 2 ? "#7cd8ff" : "#ffe6ad";
+    holeRadius = 0.0;
+  } else if (isEpsilon && epsilonSystem) {
+    epsilonSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.76, 0.32, THREE.MathUtils.clamp((maxDist - 20) / 160, 0, 1));
+    color = currentSpectralMode === 2 ? "#6ee2ff" : "#ffcb7c";
+    holeRadius = 0.0;
+  } else if (isBarnard && barnardSystem) {
+    barnardSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.68, 0.30, THREE.MathUtils.clamp((maxDist - 16) / 130, 0, 1));
+    color = currentSpectralMode === 2 ? "#6ee2ff" : "#ffaa68";
+    holeRadius = 0.0;
+  } else if (isProxima && proximaSystem) {
     proximaSystem.getStarWorldPosition(_glareSourceWorld);
     hasSource = true;
     maxDist = _glareSourceWorld.distanceTo(camera.position);
@@ -881,7 +1005,140 @@ function computeCameraGlareTarget(
 
   // Smoothly dim star glare if a planet sits directly in front of the star along the camera ray
   let occlusion = 1.0;
-  if (isProxima && proximaSystem) {
+  if (isK218 && k218System) {
+    for (const body of k218System.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(Math.sqrt(perpSq) / body.radius, 0.65, 1.0));
+      }
+    }
+  } else if (isGJ667C && gj667cSystem) {
+    for (const body of gj667cSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(Math.sqrt(perpSq) / body.radius, 0.65, 1.0));
+      }
+    }
+  } else if (isLHS1140 && lhs1140System) {
+    for (const body of lhs1140System.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(Math.sqrt(perpSq) / body.radius, 0.65, 1.0));
+      }
+    }
+  } else if (isRoss128 && ross128System) {
+    for (const body of ross128System.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(Math.sqrt(perpSq) / body.radius, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isL9859 && l9859System) {
+    for (const body of l9859System.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(Math.sqrt(perpSq) / body.radius, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isTeegarden && teegardenSystem) {
+    for (const body of teegardenSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isAlphaCen && alphaCenSystem) {
+    for (const body of alphaCenSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isKepler90 && kepler90System) {
+    for (const body of kepler90System.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isTrappist && trappistSystem) {
+    for (const body of trappistSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isTauCeti && tauCetiSystem) {
+    for (const body of tauCetiSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isEpsilon && epsilonSystem) {
+    for (const body of epsilonSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isBarnard && barnardSystem) {
+    for (const body of barnardSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (isProxima && proximaSystem) {
     for (const body of proximaSystem.getOcclusionBodies()) {
       _glareOcclVec.copy(body.worldPos).sub(camera.position);
       const proj = _glareOcclVec.dot(_glareToSrc);
@@ -1012,23 +1269,186 @@ function getGalaxyOverviewAnchors(): LabelAnchor[] {
   if (proximaSystem) {
     anchors.push({
       key: "proxima",
-      text: "PROXIMA",
+      text: "PROXIMA CENTAURI",
       subtext: "(4.24 LY)",
       worldPos: proximaSystem.beaconPosition.clone(),
-      style: "arm-right",
+      style: "system-beacon",
+      stemDx: -42,
+      stemDy: -34,
+      dotColor: "#ff7448",
+      interactive: true
+    });
+  }
+  if (barnardSystem) {
+    anchors.push({
+      key: "barnard",
+      text: "BARNARD'S STAR",
+      subtext: "(5.96 LY)",
+      worldPos: barnardSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: 36,
+      stemDy: -52,
+      dotColor: "#ff9b52",
+      interactive: true
+    });
+  }
+  if (epsilonSystem) {
+    anchors.push({
+      key: "epsilon",
+      text: "EPSILON ERIDANI",
+      subtext: "(10.5 LY)",
+      worldPos: epsilonSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -38,
+      stemDy: 30,
+      dotColor: "#ffc468",
+      interactive: true
+    });
+  }
+  if (tauCetiSystem) {
+    anchors.push({
+      key: "tauCeti",
+      text: "TAU CETI",
+      subtext: "(11.9 LY)",
+      worldPos: tauCetiSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: 42,
+      stemDy: 36,
+      dotColor: "#ffe69c",
+      interactive: true
+    });
+  }
+  if (trappistSystem) {
+    anchors.push({
+      key: "trappist",
+      text: "TRAPPIST-1",
+      subtext: "(40.6 LY)",
+      worldPos: trappistSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: 44,
+      stemDy: -18,
+      dotColor: "#ff4f38",
+      interactive: true
+    });
+  }
+  if (kepler90System) {
+    anchors.push({
+      key: "kepler90",
+      text: "KEPLER-90",
+      subtext: "(2,840 LY)",
+      worldPos: kepler90System.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: 0,
+      stemDy: -44,
+      dotColor: "#fff2c2",
+      interactive: true
+    });
+  }
+  if (alphaCenSystem) {
+    anchors.push({
+      key: "alphaCen",
+      text: "ALPHA CEN A/B",
+      subtext: "(4.37 LY)",
+      worldPos: alphaCenSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -46,
+      stemDy: -68,
+      dotColor: "#ffe09a",
+      interactive: true
+    });
+  }
+  if (teegardenSystem) {
+    anchors.push({
+      key: "teegarden",
+      text: "TEEGARDEN'S STAR",
+      subtext: "(12.5 LY)",
+      worldPos: teegardenSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -48,
+      stemDy: 4,
+      dotColor: "#ff6b44",
+      interactive: true
+    });
+  }
+  if (ross128System) {
+    anchors.push({
+      key: "ross128",
+      text: "ROSS 128",
+      subtext: "(11.0 LY)",
+      worldPos: ross128System.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -42,
+      stemDy: -22,
+      dotColor: "#ff925c",
+      interactive: true
+    });
+  }
+  if (l9859System) {
+    anchors.push({
+      key: "l9859",
+      text: "L 98-59",
+      subtext: "(34.6 LY)",
+      worldPos: l9859System.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -44,
+      stemDy: 24,
+      dotColor: "#ff7a3e",
+      interactive: true
+    });
+  }
+  if (gj667cSystem) {
+    anchors.push({
+      key: "gj667c",
+      text: "GJ 667 C",
+      subtext: "(23.6 LY)",
+      worldPos: gj667cSystem.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: 40,
+      stemDy: -38,
+      dotColor: "#ff7e42",
+      interactive: true
+    });
+  }
+  if (lhs1140System) {
+    anchors.push({
+      key: "lhs1140",
+      text: "LHS 1140",
+      subtext: "(48.9 LY)",
+      worldPos: lhs1140System.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -48,
+      stemDy: 42,
+      dotColor: "#88c8ff",
+      interactive: true
+    });
+  }
+  if (k218System) {
+    anchors.push({
+      key: "k218",
+      text: "K2-18",
+      subtext: "(124 LY)",
+      worldPos: k218System.beaconPosition.clone(),
+      style: "system-beacon",
+      stemDx: -44,
+      stemDy: -52,
+      dotColor: "#78d2dc",
       interactive: true
     });
   }
   return anchors;
 }
 
-function updateSceneLabels(): void {
+function updateSceneLabels(transitionProgress = 0): void {
   if (!sceneLabels) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
   const anchors: LabelAnchor[] = [];
 
-  if (appViewMode === "galaxy") {
+  // Show all star system beacons both in Galaxy View (key 2) AND whenever zoomed out into the Milky Way
+  const showGalaxyLabels =
+    appViewMode === "galaxy" ||
+    ((appViewMode === "sol" || appViewMode === "planet") && transitionProgress >= 0.55);
+  if (showGalaxyLabels) {
     anchors.push(...getGalaxyOverviewAnchors());
   }
 
@@ -1047,13 +1467,38 @@ function updateHUDReadouts(fpsText?: string): void {
 
   const isM31Any = appViewMode === "andromeda" || appViewMode === "m31Core";
   const isProxima = appViewMode === "proxima";
+  const isBarnard = appViewMode === "barnard";
+  const isEpsilon = appViewMode === "epsilon";
+  const isTauCeti = appViewMode === "tauCeti";
+  const isTrappist = appViewMode === "trappist";
+  const isKepler90 = appViewMode === "kepler90";
+  const isAlphaCen = appViewMode === "alphaCen";
+  const isTeegarden = appViewMode === "teegarden";
+  const isRoss128 = appViewMode === "ross128";
+  const isL9859 = appViewMode === "l9859";
+  const isGJ667C = appViewMode === "gj667c";
+  const isLHS1140 = appViewMode === "lhs1140";
+  const isK218 = appViewMode === "k218";
+  const isExoAny = isProxima || isBarnard || isEpsilon || isTauCeti || isTrappist || isKepler90 || isAlphaCen || isTeegarden || isRoss128 || isL9859 || isGJ667C || isLHS1140 || isK218;
   btnSol?.classList.toggle("active", appViewMode === "sol" || appViewMode === "planet");
-  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy" || isM31Any || isProxima);
+  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy" || isM31Any || isExoAny);
   btnSgrA?.classList.toggle("active", appViewMode === "sgrA");
 
   if (sectorText) {
     sectorText.textContent =
-      isProxima ? "PROXIMA SYSTEM"
+      isK218 ? "K2-18"
+      : isGJ667C ? "GJ 667 C"
+      : isLHS1140 ? "LHS 1140"
+      : isRoss128 ? "ROSS 128"
+      : isL9859 ? "L 98-59"
+      : isTeegarden ? "TEEGARDEN'S STAR"
+      : isAlphaCen ? "ALPHA CEN A/B"
+      : isKepler90 ? "KEPLER-90"
+      : isTrappist ? "TRAPPIST-1"
+      : isTauCeti ? "TAU CETI"
+      : isEpsilon ? "EPSILON ERIDANI"
+      : isBarnard ? "BARNARD SYSTEM"
+      : isProxima ? "PROXIMA SYSTEM"
       : appViewMode === "m31Core" ? "M31* CORE"
       : appViewMode === "andromeda" ? "ANDROMEDA (M31)"
       : appViewMode === "galaxy" ? "GALAXY VIEW"
@@ -1062,7 +1507,31 @@ function updateHUDReadouts(fpsText?: string): void {
   }
 
   if (scaleText) {
-    if (isProxima) {
+    if (isK218) {
+      scaleText.textContent = "SCALE: K2-18 SYSTEM | 124 LY FROM EARTH";
+    } else if (isGJ667C) {
+      scaleText.textContent = "SCALE: GJ 667 SYSTEM | 23.6 LY FROM EARTH";
+    } else if (isLHS1140) {
+      scaleText.textContent = "SCALE: LHS 1140 SYSTEM | 48.9 LY FROM EARTH";
+    } else if (isRoss128) {
+      scaleText.textContent = "SCALE: ROSS 128 SYSTEM | 11.0 LY FROM EARTH";
+    } else if (isL9859) {
+      scaleText.textContent = "SCALE: L 98-59 SYSTEM | 34.6 LY FROM EARTH";
+    } else if (isTeegarden) {
+      scaleText.textContent = "SCALE: TEEGARDEN SYSTEM | 12.5 LY FROM EARTH";
+    } else if (isAlphaCen) {
+      scaleText.textContent = "SCALE: ALPHA CENTAURI A/B | 4.37 LY FROM EARTH";
+    } else if (isKepler90) {
+      scaleText.textContent = "SCALE: KEPLER-90 SYSTEM | 2,840 LY FROM EARTH";
+    } else if (isTrappist) {
+      scaleText.textContent = "SCALE: TRAPPIST-1 SYSTEM | 40.6 LY FROM EARTH";
+    } else if (isTauCeti) {
+      scaleText.textContent = "SCALE: TAU CETI SYSTEM | 11.9 LY FROM EARTH";
+    } else if (isEpsilon) {
+      scaleText.textContent = "SCALE: EPSILON ERIDANI | 10.5 LY FROM EARTH";
+    } else if (isBarnard) {
+      scaleText.textContent = "SCALE: BARNARD'S STAR | 5.96 LY FROM EARTH";
+    } else if (isProxima) {
       scaleText.textContent = "SCALE: PROXIMA SYSTEM | 4.24 LY FROM EARTH";
     } else if (appViewMode === "m31Core") {
       scaleText.textContent = "SCALE: ANDROMEDA CORE | 2.54M LY FROM SOL";
@@ -1096,9 +1565,9 @@ function updateHUDReadouts(fpsText?: string): void {
     perfSep.style.display = showPerf ? "inline" : "none";
   }
 
-  // Hide left inspector on full galaxy overviews & Proxima system (no side-panel edits)
+  // Hide left inspector on full galaxy overviews & exoplanet systems (no side-panel edits)
   if (targetInspector) {
-    targetInspector.setVisible(appViewMode !== "galaxy" && !isM31Any && !isProxima);
+    targetInspector.setVisible(appViewMode !== "galaxy" && !isM31Any && !isExoAny);
   }
 }
 
@@ -1295,6 +1764,187 @@ function triggerProximaView(): void {
   updateHUDReadouts();
 }
 
+function triggerBarnardView(): void {
+  if (!barnardSystem || !scaleController) return;
+  appViewMode = "barnard";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "barnard",
+    {
+      name: "Barnard's Star System",
+      cameraPosition: barnardSystem.cameraPosition.clone(),
+      targetPosition: barnardSystem.targetPosition.clone(),
+      description: "Ancient M4V red dwarf hosting 4 confirmed sub-Earth rocky worlds (d, b, c, e)."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerEpsilonView(): void {
+  if (!epsilonSystem || !scaleController) return;
+  appViewMode = "epsilon";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "epsilon",
+    {
+      name: "Epsilon Eridani System",
+      cameraPosition: epsilonSystem.cameraPosition.clone(),
+      targetPosition: epsilonSystem.targetPosition.clone(),
+      description: "Young K2V star with 3 debris belts and gas giant AEgir (Epsilon Eridani b)."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerTauCetiView(): void {
+  if (!tauCetiSystem || !scaleController) return;
+  appViewMode = "tauCeti";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "tauCeti",
+    {
+      name: "Tau Ceti System",
+      cameraPosition: tauCetiSystem.cameraPosition.clone(),
+      targetPosition: tauCetiSystem.targetPosition.clone(),
+      description: "Sun-like G8.5V star surrounded by 4 candidate worlds and a massive 10x Kuiper debris disc."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerTrappistView(): void {
+  if (!trappistSystem || !scaleController) return;
+  appViewMode = "trappist";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "trappist",
+    {
+      name: "TRAPPIST-1 System",
+      cameraPosition: trappistSystem.cameraPosition.clone(),
+      targetPosition: trappistSystem.targetPosition.clone(),
+      description: "Ultra-cool M8V red dwarf hosting 7 confirmed Earth-sized worlds (b–h)."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerKepler90View(): void {
+  if (!kepler90System || !scaleController) return;
+  appViewMode = "kepler90";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "kepler90",
+    {
+      name: "Kepler-90 System",
+      cameraPosition: kepler90System.cameraPosition.clone(),
+      targetPosition: kepler90System.targetPosition.clone(),
+      description: "F9V star hosting 8 confirmed planets (tied with our Solar System)."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerAlphaCenView(): void {
+  if (!alphaCenSystem || !scaleController) return;
+  appViewMode = "alphaCen";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "alphaCen",
+    {
+      name: "Alpha Centauri A & B",
+      cameraPosition: alphaCenSystem.cameraPosition.clone(),
+      targetPosition: alphaCenSystem.targetPosition.clone(),
+      description: "G2V + K1V binary pair with ringed candidate gas giant Ab and dual-well gravity net."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerTeegardenView(): void {
+  if (!teegardenSystem || !scaleController) return;
+  appViewMode = "teegarden";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "teegarden",
+    {
+      name: "Teegarden's Star System",
+      cameraPosition: teegardenSystem.cameraPosition.clone(),
+      targetPosition: teegardenSystem.targetPosition.clone(),
+      description: "Ultra-cool M7V red dwarf hosting 3 confirmed Earth-mass worlds (b, c, d)."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
+function triggerRoss128View(): void {
+  if (!ross128System || !scaleController) return;
+  appViewMode = "ross128";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo("ross128", {
+    name: "Ross 128 System",
+    cameraPosition: ross128System.cameraPosition.clone(),
+    targetPosition: ross128System.targetPosition.clone(),
+    description: "Quiet M4V red dwarf hosting temperate world Ross 128 b."
+  }, 1.8);
+  updateHUDReadouts();
+}
+
+function triggerL9859View(): void {
+  if (!l9859System || !scaleController) return;
+  appViewMode = "l9859";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo("l9859", {
+    name: "L 98-59 System",
+    cameraPosition: l9859System.cameraPosition.clone(),
+    targetPosition: l9859System.targetPosition.clone(),
+    description: "Compact M3V red dwarf hosting 4 rocky worlds (b, c, d, e)."
+  }, 1.8);
+  updateHUDReadouts();
+}
+
+function triggerGJ667CView(): void {
+  if (!gj667cSystem || !scaleController) return;
+  appViewMode = "gj667c";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo("gj667c", { name: "GJ 667 C System", cameraPosition: gj667cSystem.cameraPosition.clone(), targetPosition: gj667cSystem.targetPosition.clone(), description: "Triple-star habitable system with GJ 667 Cc, Cf, Ce." }, 1.8);
+  updateHUDReadouts();
+}
+
+function triggerLHS1140View(): void {
+  if (!lhs1140System || !scaleController) return;
+  appViewMode = "lhs1140";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo("lhs1140", { name: "LHS 1140 System", cameraPosition: lhs1140System.cameraPosition.clone(), targetPosition: lhs1140System.targetPosition.clone(), description: "Tidally locked eyeball-ocean super-Earth LHS 1140 b." }, 1.8);
+  updateHUDReadouts();
+}
+
+function triggerK218View(): void {
+  if (!k218System || !scaleController) return;
+  appViewMode = "k218";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo("k218", { name: "K2-18 System", cameraPosition: k218System.cameraPosition.clone(), targetPosition: k218System.targetPosition.clone(), description: "Hycean sub-Neptune candidate K2-18 b (JWST CH4 & CO2)." }, 1.8);
+  updateHUDReadouts();
+}
+
 function triggerViewTransition(targetKey: "sol" | "galaxy" | "sgrA", overrideSelectKey?: string): void {
   const presets = getGalacticViewPresets(GALAXY_SCALE);
   let preset;
@@ -1340,6 +1990,18 @@ function setSpectralMode(mode: 0 | 1 | 2): void {
   if (andromedaGalaxy) andromedaGalaxy.setSpectralMode(mode);
   if (deepSpaceObjects) deepSpaceObjects.setSpectralMode(mode);
   if (proximaSystem) proximaSystem.setSpectralMode(mode);
+  if (barnardSystem) barnardSystem.setSpectralMode(mode);
+  if (epsilonSystem) epsilonSystem.setSpectralMode(mode);
+  if (tauCetiSystem) tauCetiSystem.setSpectralMode(mode);
+  if (trappistSystem) trappistSystem.setSpectralMode(mode);
+  if (kepler90System) kepler90System.setSpectralMode(mode);
+  if (alphaCenSystem) alphaCenSystem.setSpectralMode(mode);
+  if (teegardenSystem) teegardenSystem.setSpectralMode(mode);
+  if (ross128System) ross128System.setSpectralMode(mode);
+  if (l9859System) l9859System.setSpectralMode(mode);
+  if (gj667cSystem) gj667cSystem.setSpectralMode(mode);
+  if (lhs1140System) lhs1140System.setSpectralMode(mode);
+  if (k218System) k218System.setSpectralMode(mode);
 
   if (galaxyBackdropGroup && galaxyTextures) {
     const map = mode === 1 ? galaxyTextures.infrared : mode === 2 ? galaxyTextures.radio : galaxyTextures.visible;
@@ -1372,6 +2034,52 @@ function wireRaycasting(): void {
     pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
 
+    // Clicking or double-clicking any star-system beacon dot in Galaxy View flies straight to that system
+    const hitGalaxyBeacon = (clientX: number, clientY: number): string | null => {
+      const anchors = getGalaxyOverviewAnchors();
+      const proj = new THREE.Vector3();
+      let bestKey: string | null = null;
+      let bestDist = 24;
+      for (const a of anchors) {
+        proj.copy(a.worldPos).project(camera);
+        if (proj.z < -1 || proj.z > 1) continue;
+        const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+        const d = Math.hypot(clientX - sx, clientY - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestKey = a.key;
+        }
+      }
+      return bestKey;
+    };
+
+    const activateGalaxyAnchor = (key: string): void => {
+      if (key === "core" && appViewMode !== "sgrA") triggerViewTransition("sgrA");
+      else if (key === "sol-spur" && appViewMode !== "sol") triggerViewTransition("sol");
+      else if (key === "proxima" && appViewMode !== "proxima") triggerProximaView();
+      else if (key === "barnard" && appViewMode !== "barnard") triggerBarnardView();
+      else if (key === "epsilon" && appViewMode !== "epsilon") triggerEpsilonView();
+      else if (key === "tauCeti" && appViewMode !== "tauCeti") triggerTauCetiView();
+      else if (key === "trappist" && appViewMode !== "trappist") triggerTrappistView();
+      else if (key === "kepler90" && appViewMode !== "kepler90") triggerKepler90View();
+      else if (key === "alphaCen" && appViewMode !== "alphaCen") triggerAlphaCenView();
+      else if (key === "teegarden" && appViewMode !== "teegarden") triggerTeegardenView();
+      else if (key === "ross128" && appViewMode !== "ross128") triggerRoss128View();
+      else if (key === "l9859" && appViewMode !== "l9859") triggerL9859View();
+      else if (key === "gj667c" && appViewMode !== "gj667c") triggerGJ667CView();
+      else if (key === "lhs1140" && appViewMode !== "lhs1140") triggerLHS1140View();
+      else if (key === "k218" && appViewMode !== "k218") triggerK218View();
+    };
+
+    if (appViewMode === "galaxy" || ((appViewMode === "sol" || appViewMode === "planet") && lastTransitionProgress >= 0.55)) {
+      const beaconKey = hitGalaxyBeacon(e.clientX, e.clientY);
+      if (beaconKey) {
+        activateGalaxyAnchor(beaconKey);
+        return;
+      }
+    }
+
     // Clicking Andromeda M31 in the background from Milky Way flies straight to 3D Andromeda!
     if (deepSky && appViewMode !== "andromeda" && appViewMode !== "m31Core") {
       const m31Hits = raycaster.intersectObject(deepSky.andromedaHitTarget, false);
@@ -1390,7 +2098,7 @@ function wireRaycasting(): void {
       }
     }
 
-    if (appViewMode === "galaxy" || appViewMode === "andromeda" || appViewMode === "m31Core" || appViewMode === "proxima") return;
+    if (appViewMode === "galaxy" || appViewMode === "andromeda" || appViewMode === "m31Core" || appViewMode === "proxima" || appViewMode === "barnard" || appViewMode === "epsilon" || appViewMode === "tauCeti" || appViewMode === "trappist" || appViewMode === "kepler90" || appViewMode === "alphaCen" || appViewMode === "teegarden" || appViewMode === "ross128" || appViewMode === "l9859" || appViewMode === "gj667c" || appViewMode === "lhs1140" || appViewMode === "k218") return;
 
     // Priority 1: Planets, Sun & Pluto (including Pluto's enlarged invisible hit sphere)
     const planetTargets: THREE.Object3D[] = [];
@@ -1492,6 +2200,18 @@ function wireEvents(): void {
     if (e.key === "4") triggerAndromedaView();
     if (e.key === "5") triggerM31CoreView();
     if (e.key === "6") triggerProximaView();
+    if (e.key === "7") triggerBarnardView();
+    if (e.key === "8") triggerEpsilonView();
+    if (e.key === "9") triggerTauCetiView();
+    if (e.key === "t" || e.key === "T") triggerTrappistView();
+    if (e.key === "k" || e.key === "K") triggerKepler90View();
+    if (e.key === "a" || e.key === "A") triggerAlphaCenView();
+    if (e.key === "g" || e.key === "G") triggerTeegardenView();
+    if (e.key === "o" || e.key === "O") triggerRoss128View();
+    if (e.key === "l" || e.key === "L") triggerL9859View();
+    if (e.key === "j" || e.key === "J") triggerGJ667CView();
+    if (e.key === "h" || e.key === "H") triggerLHS1140View();
+    if (e.key === "b" || e.key === "B") triggerK218View();
     if (e.key === "e" || e.key === "E") focusPlanetCloseUp("earth");
     if (e.key === "s" || e.key === "S") selectBody("saturn");
     if (e.key === "0") selectBody("sun");
@@ -1611,6 +2331,92 @@ async function start(): Promise<void> {
   proximaSystem.group.visible = false;
   scene.add(proximaSystem.group);
 
+  barnardSystem = createBarnardStarSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  barnardSystem.group.visible = false;
+  scene.add(barnardSystem.group);
+
+  epsilonSystem = createEpsilonEridaniSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  epsilonSystem.group.visible = false;
+  scene.add(epsilonSystem.group);
+
+  tauCetiSystem = createTauCetiSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite,
+    galaxyTextures.visible
+  );
+  tauCetiSystem.group.visible = false;
+  scene.add(tauCetiSystem.group);
+
+  trappistSystem = createTrappistSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  trappistSystem.group.visible = false;
+  scene.add(trappistSystem.group);
+
+  kepler90System = createKepler90System(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite,
+    galaxyTextures.visible
+  );
+  kepler90System.group.visible = false;
+  scene.add(kepler90System.group);
+
+  alphaCenSystem = createAlphaCentauriSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  alphaCenSystem.group.visible = false;
+  scene.add(alphaCenSystem.group);
+
+  teegardenSystem = createTeegardenSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  teegardenSystem.group.visible = false;
+  scene.add(teegardenSystem.group);
+
+  ross128System = createRoss128System(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  ross128System.group.visible = false;
+  scene.add(ross128System.group);
+
+  l9859System = createL9859System(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  l9859System.group.visible = false;
+  scene.add(l9859System.group);
+
+  gj667cSystem = createGJ667CSystem(solarGalacticPos, galaxyTextures.starSprite, galaxyTextures.coronaSprite);
+  gj667cSystem.group.visible = false;
+  scene.add(gj667cSystem.group);
+
+  lhs1140System = createLHS1140System(solarGalacticPos, galaxyTextures.starSprite, galaxyTextures.coronaSprite);
+  lhs1140System.group.visible = false;
+  scene.add(lhs1140System.group);
+
+  k218System = createK218System(solarGalacticPos, galaxyTextures.starSprite, galaxyTextures.coronaSprite);
+  k218System.group.visible = false;
+  scene.add(k218System.group);
+
   buildSolarBodies(metadata, planetTextures, galaxyTextures.coronaSprite, galaxyTextures.starSprite);
   updateSolarPositions(0, 0);
 
@@ -1657,6 +2463,18 @@ async function start(): Promise<void> {
         if (key === "core") triggerViewTransition("sgrA");
         else if (key === "sol-spur") triggerViewTransition("sol");
         else if (key === "proxima") triggerProximaView();
+        else if (key === "barnard") triggerBarnardView();
+        else if (key === "epsilon") triggerEpsilonView();
+        else if (key === "tauCeti") triggerTauCetiView();
+        else if (key === "trappist") triggerTrappistView();
+        else if (key === "kepler90") triggerKepler90View();
+        else if (key === "alphaCen") triggerAlphaCenView();
+        else if (key === "teegarden") triggerTeegardenView();
+        else if (key === "ross128") triggerRoss128View();
+        else if (key === "l9859") triggerL9859View();
+        else if (key === "gj667c") triggerGJ667CView();
+        else if (key === "lhs1140") triggerLHS1140View();
+        else if (key === "k218") triggerK218View();
         else if (key === "moon") focusPlanetCloseUp("earth");
         else if (selectedBodyKey === key && appViewMode === "sol") focusPlanetCloseUp(key);
         else selectBody(key);
@@ -1682,23 +2500,83 @@ async function start(): Promise<void> {
       const state = scaleController.update(now);
       transitionProgress = state.transitionProgress;
     }
+    lastTransitionProgress = transitionProgress;
 
     // Smooth non-overlapping handoff far past Neptune & Outer Kuiper Belt (1150 -> 2400)
     controls.update();
     updateViewFrustum();
 
     // Scale + camera-frustum visibility culling: only render/update objects inside view cone & scale
+    const isK218 = appViewMode === "k218";
+    const isLHS1140 = appViewMode === "lhs1140";
+    const isGJ667C = appViewMode === "gj667c";
+    const isL9859 = appViewMode === "l9859";
+    const isRoss128 = appViewMode === "ross128";
+    const isTeegarden = appViewMode === "teegarden";
+    const isAlphaCen = appViewMode === "alphaCen";
+    const isKepler90 = appViewMode === "kepler90";
+    const isTrappist = appViewMode === "trappist";
+    const isTauCeti = appViewMode === "tauCeti";
+    const isEpsilon = appViewMode === "epsilon";
+    const isBarnard = appViewMode === "barnard";
     const isProxima = appViewMode === "proxima";
+    const isExoAny = isProxima || isBarnard || isEpsilon || isTauCeti || isTrappist || isKepler90 || isAlphaCen || isTeegarden || isRoss128 || isL9859 || isGJ667C || isLHS1140 || isK218;
     const isAndromeda = appViewMode === "andromeda" || appViewMode === "m31Core";
-    const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && !isProxima && transitionProgress > 0.90);
-    const showMacroLayers = !isAndromeda && !isProxima && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
-    solarSystemGroup.visible = !isAndromeda && !isProxima && !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
+    const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && !isExoAny && transitionProgress > 0.90);
+    const showMacroLayers = !isAndromeda && !isExoAny && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
+    solarSystemGroup.visible = !isAndromeda && !isExoAny && !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
 
     if (proximaSystem) {
       proximaSystem.group.visible = isProxima;
-      if (isProxima) {
-        proximaSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
-      }
+      if (isProxima) proximaSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (barnardSystem) {
+      barnardSystem.group.visible = isBarnard;
+      if (isBarnard) barnardSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (epsilonSystem) {
+      epsilonSystem.group.visible = isEpsilon;
+      if (isEpsilon) epsilonSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (tauCetiSystem) {
+      tauCetiSystem.group.visible = isTauCeti;
+      if (isTauCeti) tauCetiSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (trappistSystem) {
+      trappistSystem.group.visible = isTrappist;
+      if (isTrappist) trappistSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (kepler90System) {
+      kepler90System.group.visible = isKepler90;
+      if (isKepler90) kepler90System.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (alphaCenSystem) {
+      alphaCenSystem.group.visible = isAlphaCen;
+      if (isAlphaCen) alphaCenSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (teegardenSystem) {
+      teegardenSystem.group.visible = isTeegarden;
+      if (isTeegarden) teegardenSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (ross128System) {
+      ross128System.group.visible = isRoss128;
+      if (isRoss128) ross128System.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (l9859System) {
+      l9859System.group.visible = isL9859;
+      if (isL9859) l9859System.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (gj667cSystem) {
+      gj667cSystem.group.visible = isGJ667C;
+      if (isGJ667C) gj667cSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (lhs1140System) {
+      lhs1140System.group.visible = isLHS1140;
+      if (isLHS1140) lhs1140System.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+    }
+    if (k218System) {
+      k218System.group.visible = isK218;
+      if (isK218) k218System.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
     }
 
     if (isAndromeda && camera.far < 78000) {
@@ -1706,7 +2584,7 @@ async function start(): Promise<void> {
       camera.updateProjectionMatrix();
       updateViewFrustum();
     }
-    if (isProxima && camera.near > 0.35) {
+    if (isExoAny && camera.near > 0.35) {
       camera.near = 0.25;
       camera.updateProjectionMatrix();
       updateViewFrustum();
@@ -1888,13 +2766,13 @@ async function start(): Promise<void> {
     if (galacticRadar && (frameIndex % 4 === 0)) {
       galacticRadar.render(camera, controls.target, elapsed);
     }
-    if (previewRenderer && appViewMode !== "galaxy" && !isAndromeda && !isProxima && (frameIndex % 3 === 0)) {
+    if (previewRenderer && appViewMode !== "galaxy" && !isAndromeda && !isExoAny && (frameIndex % 3 === 0)) {
       previewRenderer.render(elapsed, delta * 3);
     }
 
-    updateSceneLabels();
+    updateSceneLabels(transitionProgress);
     if (bloomPass.enabled) {
-      const glareTarget = computeCameraGlareTarget(showMacroLayers, isAndromeda, isProxima);
+      const glareTarget = computeCameraGlareTarget(showMacroLayers, isAndromeda, isProxima, isBarnard, isEpsilon, isTauCeti, isTrappist, isKepler90, isAlphaCen, isTeegarden, isRoss128, isL9859, isGJ667C, isLHS1140, isK218);
       glareController.update(
         glareTarget.intensity,
         glareTarget.uv,
