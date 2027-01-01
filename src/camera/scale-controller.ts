@@ -91,7 +91,7 @@ export class ScaleController {
     }
 
     const targetNear = THREE.MathUtils.lerp(0.15, 18.0, progress);
-    const targetFar = THREE.MathUtils.lerp(8000.0, 48000.0, progress);
+    const targetFar = THREE.MathUtils.lerp(8000.0, 78000.0, progress);
 
     if (Math.abs(this.camera.near - targetNear) > 0.05 || Math.abs(this.camera.far - targetFar) > 100.0) {
       this.camera.near = targetNear;

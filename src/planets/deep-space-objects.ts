@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createPlanetRingMaterial } from "./planet-shaders.ts";
+import { mulberry32 } from "./noise.ts";
 import type { PerformanceTier } from "../performance/performance-manager.ts";
 
 export interface DeepSpaceTargetInfo {
@@ -18,8 +19,16 @@ export interface DeepSpaceObjectsInstance {
   hitTargets: THREE.Object3D[];
   targets: Map<string, DeepSpaceTargetInfo>;
   zodiacalMesh: THREE.Mesh;
-  update: (delta: number, elapsed: number, sunWorldPos: THREE.Vector3, paused: boolean) => void;
+  update: (
+    delta: number,
+    elapsed: number,
+    sunWorldPos: THREE.Vector3,
+    paused: boolean,
+    earthLocalPos?: THREE.Vector3,
+    camDistToSun?: number
+  ) => void;
   setTier: (tier: PerformanceTier) => void;
+  setSpectralMode: (mode: 0 | 1 | 2) => void;
 }
 
 function createCeresTexture(): THREE.CanvasTexture {
@@ -182,6 +191,121 @@ export function buildVoyagerProbeMesh(scale = 1.0): { group: THREE.Group; beacon
   return { group: g, beacon };
 }
 
+/**
+ * Builds a stylized low-poly James Webb Space Telescope (JWST) mesh
+ * with its signature 5-layer kite sunshield and gold hexagonal primary mirror.
+ */
+export function buildJWSTProbeMesh(scale = 1.0): THREE.Group {
+  const g = new THREE.Group();
+  g.scale.setScalar(scale);
+
+  // Diamond/kite Kapton sunshield (layered thin metallic silver-violet plates)
+  const shieldShape = new THREE.Shape();
+  shieldShape.moveTo(0, 1.35);
+  shieldShape.lineTo(0.88, 0.05);
+  shieldShape.lineTo(0, -1.25);
+  shieldShape.lineTo(-0.88, 0.05);
+  shieldShape.closePath();
+  const shieldGeo = new THREE.ShapeGeometry(shieldShape);
+  for (let i = 0; i < 3; i += 1) {
+    const shade = i === 0 ? "#8d94b0" : i === 1 ? "#b6bfd4" : "#d8dee8";
+    const layer = new THREE.Mesh(
+      shieldGeo,
+      new THREE.MeshStandardMaterial({ color: shade, roughness: 0.35, metalness: 0.72, side: THREE.DoubleSide })
+    );
+    layer.rotation.x = -Math.PI * 0.5;
+    layer.position.y = -0.18 + i * 0.06;
+    layer.scale.setScalar(1.0 - i * 0.05);
+    g.add(layer);
+  }
+
+  // Iconic gold-coated beryllium hexagonal primary mirror
+  const mirrorMat = new THREE.MeshStandardMaterial({
+    color: "#f2be42",
+    roughness: 0.2,
+    metalness: 0.92,
+    emissive: "#5c3f06",
+    emissiveIntensity: 0.28,
+    side: THREE.DoubleSide
+  });
+  const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 6), mirrorMat);
+  mirror.rotation.z = Math.PI * 0.5;
+  mirror.position.set(0.0, 0.48, 0.0);
+  g.add(mirror);
+
+  // Secondary mirror + 3 slender tripod struts
+  const strutMat = new THREE.MeshStandardMaterial({ color: "#2b303a", roughness: 0.65, metalness: 0.6 });
+  const sec = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), strutMat);
+  sec.rotation.z = Math.PI * 0.5;
+  sec.position.set(0.58, 0.48, 0.0);
+  g.add(sec);
+  for (let i = 0; i < 3; i += 1) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI * 0.5;
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.68, 5), strutMat);
+    strut.position.set(0.28, 0.48 + Math.sin(a) * 0.20, Math.cos(a) * 0.20);
+    strut.lookAt(0.58, 0.48, 0.0);
+    strut.rotateX(Math.PI * 0.5);
+    g.add(strut);
+  }
+
+  return g;
+}
+
+function createHeliopauseMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0.0 },
+      uOpacity: { value: 0.22 },
+      uColor: { value: new THREE.Color("#6ba8d8") },
+      uBowColor: { value: new THREE.Color("#a8e2ff") }
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalDir;
+      void main() {
+        vLocalDir = normalize(position + vec3(0.0001));
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+      #else
+        precision mediump float;
+      #endif
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      uniform vec3 uBowColor;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalDir;
+      void main() {
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float ndotv = abs(dot(vWorldNormal, viewDir));
+        float fresnel = pow(max(1.0 - ndotv, 0.0001), 3.4);
+        // Stronger bow-shock compression on leading -X nose against interstellar wind
+        float bow = smoothstep(-0.2, 0.9, -vLocalDir.x);
+        float ripple = 0.88 + 0.12 * sin(vLocalDir.x * 16.0 - uTime * 0.9 + vLocalDir.y * 8.0);
+        vec3 col = mix(uColor, uBowColor, bow * 0.65) * ripple;
+        float alpha = clamp(fresnel * (0.45 + 0.75 * bow) * uOpacity, 0.0, 0.36);
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+}
+
 function makeOrbitLoop(radius: number, inclination: number, opacity = 0.14): THREE.LineLoop {
   const pts: THREE.Vector3[] = [];
   const segs = 160;
@@ -302,8 +426,71 @@ export function createDeepSpaceObjects(): DeepSpaceObjectsInstance {
   group.add(voyagerRoot);
   targets.set("voyager1", { key: "voyager1", root: voyagerRoot, displayRadius: 0.65, orbitRadius: 418, orbitAngle: 0, orbitSpeed: 0, inclination: 0, isProbe: true });
 
+  // 6. James Webb Space Telescope (JWST) at Sun-Earth L2 halo orbit
+  const jwstRoot = new THREE.Group();
+  jwstRoot.name = "Probe_JWST";
+  const jwstMesh = buildJWSTProbeMesh(0.28);
+  jwstRoot.add(jwstMesh);
+  const jwstHit = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 10), hitMat);
+  jwstHit.userData.bodyKey = "jwst";
+  jwstRoot.add(jwstHit);
+  hitTargets.push(jwstHit);
+  group.add(jwstRoot);
+  targets.set("jwst", { key: "jwst", root: jwstRoot, displayRadius: 0.48, orbitRadius: 14.5, orbitAngle: 0, orbitSpeed: 0, inclination: 0, isProbe: true });
+
+  // 7. Heliopause solar-wind bow-shock boundary shell (~472 units, stretched tailward)
+  const helioMat = createHeliopauseMaterial();
+  const helioGeo = new THREE.SphereGeometry(472, 48, 32);
+  // Subtle asymmetric teardrop stretch along +X heliotail
+  const hPos = helioGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < hPos.count; i += 1) {
+    const x = hPos.getX(i);
+    if (x > 0) hPos.setX(i, x * 1.28);
+  }
+  helioGeo.computeVertexNormals();
+  const helioMesh = new THREE.Mesh(helioGeo, helioMat);
+  helioMesh.name = "HeliopauseShell";
+  helioMesh.renderOrder = -3;
+  group.add(helioMesh);
+
+  // 8. Outer icy Oort Cloud spherical halo (single draw-call Points, r = 620..1020)
+  const oortCountMax = 3200;
+  const oortRng = mulberry32(31415);
+  const oortPos = new Float32Array(oortCountMax * 3);
+  const oortCol = new Float32Array(oortCountMax * 3);
+  for (let i = 0; i < oortCountMax; i += 1) {
+    const r = 620 + Math.pow(oortRng(), 0.75) * 400;
+    const th = oortRng() * Math.PI * 2;
+    const ph = Math.acos(2 * oortRng() - 1);
+    oortPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    oortPos[i * 3 + 1] = r * Math.cos(ph) * 0.92;
+    oortPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const shade = 0.45 + oortRng() * 0.55;
+    oortCol[i * 3] = 0.72 * shade;
+    oortCol[i * 3 + 1] = 0.80 * shade;
+    oortCol[i * 3 + 2] = 0.94 * shade;
+  }
+  const oortGeo = new THREE.BufferGeometry();
+  oortGeo.setAttribute("position", new THREE.BufferAttribute(oortPos, 3));
+  oortGeo.setAttribute("color", new THREE.BufferAttribute(oortCol, 3));
+  const oortMat = new THREE.PointsMaterial({
+    size: 1.65,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.24,
+    vertexColors: true,
+    depthWrite: false
+  });
+  const oortPoints = new THREE.Points(oortGeo, oortMat);
+  oortPoints.name = "OortCloud";
+  group.add(oortPoints);
+
+  let oortBaseOpacity = 0.24;
   let dysAngle = 0.8;
   const pWorld = new THREE.Vector3();
+  const earthDir = new THREE.Vector3(1, 0, 0);
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const earthTan = new THREE.Vector3();
 
   const updatePositions = () => {
     targets.forEach((t) => {
@@ -323,7 +510,14 @@ export function createDeepSpaceObjects(): DeepSpaceObjectsInstance {
     hitTargets,
     targets,
     zodiacalMesh,
-    update: (delta: number, elapsed: number, sunWorldPos: THREE.Vector3, paused: boolean) => {
+    update: (
+      delta: number,
+      elapsed: number,
+      sunWorldPos: THREE.Vector3,
+      paused: boolean,
+      earthLocalPos?: THREE.Vector3,
+      camDistToSun = 260
+    ) => {
       if (!paused) {
         targets.forEach((t) => {
           if (t.isProbe) return;
@@ -339,13 +533,54 @@ export function createDeepSpaceObjects(): DeepSpaceObjectsInstance {
       haumeaRingMat.uniforms.uPlanetWorldPos.value.copy(pWorld);
       haumeaRingMat.uniforms.uSunWorldPos.value.copy(sunWorldPos);
 
+      // Update JWST halo orbit at Sun-Earth L2
+      if (earthLocalPos && earthLocalPos.lengthSq() > 0.1) {
+        const er = earthLocalPos.length();
+        earthDir.copy(earthLocalPos).divideScalar(er);
+        earthTan.crossVectors(upVec, earthDir).normalize();
+        const haloX = Math.cos(elapsed * 0.85) * 0.55;
+        const haloY = Math.sin(elapsed * 0.85) * 0.42;
+        jwstRoot.position
+          .copy(earthDir)
+          .multiplyScalar(er + 3.05)
+          .addScaledVector(earthTan, haloX)
+          .addScaledVector(upVec, haloY);
+        jwstRoot.lookAt(0, 0, 0);
+      }
+
       // Gentle amber telemetry pulse on Voyager 1
       const pulse = 0.62 + Math.sin(elapsed * 2.8) * 0.32;
       (beacon.material as THREE.SpriteMaterial).opacity = pulse;
       beacon.scale.setScalar(1.0 + Math.sin(elapsed * 2.8) * 0.22);
+
+      // Subtle Heliopause & Oort Cloud fade before Galactic macro overview
+      const boundaryFade = 1.0 - THREE.MathUtils.smoothstep(camDistToSun, 820, 1480);
+      helioMat.uniforms.uTime.value = elapsed;
+      helioMat.uniforms.uOpacity.value = 0.20 * boundaryFade;
+      helioMesh.visible = boundaryFade > 0.01;
+      oortPoints.visible = boundaryFade > 0.01;
+      oortMat.opacity = oortBaseOpacity * boundaryFade;
+      oortPoints.rotation.y += paused ? 0 : delta * 0.002;
     },
     setTier: (tier: PerformanceTier) => {
       zMat.opacity = tier === "LOW" ? 0.05 : tier === "MEDIUM" ? 0.08 : 0.11;
+      oortBaseOpacity = tier === "LOW" ? 0.14 : tier === "MEDIUM" ? 0.19 : 0.24;
+      oortGeo.setDrawRange(0, tier === "LOW" ? 1100 : tier === "MEDIUM" ? 2000 : oortCountMax);
+    },
+    setSpectralMode: (mode: 0 | 1 | 2) => {
+      if (mode === 1) {
+        helioMat.uniforms.uColor.value.set("#c97a3a");
+        helioMat.uniforms.uBowColor.value.set("#ffd18a");
+        oortMat.color.set("#ffdbb4");
+      } else if (mode === 2) {
+        helioMat.uniforms.uColor.value.set("#3896d8");
+        helioMat.uniforms.uBowColor.value.set("#b278ff");
+        oortMat.color.set("#a2e2ff");
+      } else {
+        helioMat.uniforms.uColor.value.set("#6ba8d8");
+        helioMat.uniforms.uBowColor.value.set("#a8e2ff");
+        oortMat.color.set("#ffffff");
+      }
     }
   };
 }

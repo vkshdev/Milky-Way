@@ -28,7 +28,9 @@ export class TargetInspector {
   private barLabelB: HTMLElement | null;
   private captionEl: HTMLElement | null;
   private orbRowEl: HTMLElement | null;
-  private activeKey = "saturn";
+  private toggleBtn: HTMLButtonElement | null;
+  private collapsed = false;
+  private activeKey = "earth";
   private onSelectBody: (key: string) => void;
   private onFocusBody: (key: string) => void;
   private orbButtons: Map<string, HTMLButtonElement> = new Map();
@@ -53,11 +55,22 @@ export class TargetInspector {
     this.barLabelB = this.cardEl.querySelector("#comp-label-b");
     this.captionEl = this.cardEl.querySelector("#inspector-caption");
     this.orbRowEl = this.cardEl.querySelector("#inspector-orb-row");
+    this.toggleBtn = this.cardEl.querySelector("#inspector-toggle-btn");
 
     this.buildOrbSelector();
 
     this.portraitBtn?.addEventListener("click", () => {
       this.onFocusBody(this.activeKey);
+    });
+
+    this.toggleBtn?.addEventListener("click", () => {
+      this.collapsed = !this.collapsed;
+      this.cardEl.classList.toggle("inspector-collapsed", this.collapsed);
+      if (this.toggleBtn) {
+        this.toggleBtn.textContent = this.collapsed ? "+" : "−";
+        this.toggleBtn.setAttribute("aria-expanded", String(!this.collapsed));
+        this.toggleBtn.setAttribute("aria-label", this.collapsed ? "Expand inspector panel" : "Minimize inspector panel");
+      }
     });
   }
 

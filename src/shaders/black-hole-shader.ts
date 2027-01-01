@@ -270,6 +270,11 @@ const BLACK_HOLE_FRAGMENT_SHADER = /* glsl */ `
 
     float heat = tempProfile * pow(max(doppler, 0.0001), 1.08) * (0.72 + 0.56 * filament);
     vec3 col = spectralRamp(heat, cosApproach, uSpectralMode);
+    if (uSpectralMode == 0) {
+      // Subtle extreme-Doppler incandescent ionization lift on approaching inner lip
+      float hotRim = smoothstep(1.68, 2.25, doppler) * (1.0 - smoothstep(0.08, 0.42, radNorm));
+      col = mix(col, vec3(1.0, 0.97, 0.90), hotRim * 0.36);
+    }
 
     // Slight grazing thickening & extra golden veil richness on lensed upper/lower arches
     float grazing = clamp(0.48 / max(abs(rayDir.y), 0.24), 0.88, 1.62);
@@ -364,23 +369,36 @@ const BLACK_HOLE_FRAGMENT_SHADER = /* glsl */ `
     vec3 hVec = cross(ro, rd);
     float h2 = dot(hVec, hVec);
     float b = sqrt(max(h2, 0.0));
-
-    // At Milky Way overview distances, render only a whisper-soft warm amber core (peak <= 0.31, <= 0.12 past 3400)
-    if (farFade >= 0.999) {
-      vec3 gCol = clamp(distantCoreGlow(b / outerBase, uSpectralMode, camDist), vec3(0.0), vec3(0.32));
-      gl_FragColor = vec4(gCol, 0.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      return;
-    }
-
-    // Prograde (approaching bottom-left side, -hVec.y > 0) has slightly tighter shadow & hotter photon ring
     float prograde = clamp(-hVec.y / max(b, 0.001), -1.0, 1.0);
     float rs = max(uHorizonRadius, 0.001);
     float rsEff = rs * (1.0 - 0.07 * prograde);
     float rsAbsorb = rsEff * 1.03;
     float bCrit = B_CRIT_FACTOR * rsEff;
     float rInner = max(rs * 1.92, uIscoRadius * 0.80);
+    float approxPixelB = max(camDist * 0.00135, 0.04);
+
+    // Analytic far-field black hole silhouette (keeps pitch-black event horizon + crisp photon ring visible at ANY zoom-out!)
+    float farShadowR = bCrit * 0.98;
+    float farEdge = min(max(approxPixelB * 0.85, rsEff * 0.06), farShadowR * 0.34);
+    float farShadowAlpha = 1.0 - smoothstep(farShadowR - farEdge, farShadowR + farEdge, b);
+    float farRingW = max(rsEff * 0.085, approxPixelB * 1.35);
+    float dFarRing = (b - bCrit) / farRingW;
+    float farRingPeak = exp(-dFarRing * dFarRing);
+    float farDoppler = mix(0.62, 1.42, smoothstep(-0.82, 0.82, prograde));
+    vec3 farRingCol = photonRingColor(prograde, uSpectralMode) * farRingPeak * farDoppler * 0.62;
+    vec3 farGlow = clamp(distantCoreGlow(b / outerBase, uSpectralMode, camDist), vec3(0.0), vec3(0.24));
+    // Keep outer glow strictly outside shadow so the center stays pure #000000 black, never a bright star
+    vec3 farOutsideRgb = farGlow * (1.0 - farShadowAlpha) + farRingCol;
+    vec3 farRgb = clamp(mix(farOutsideRgb, vec3(0.0), farShadowAlpha * 0.98), vec3(0.0), vec3(0.76));
+    float farAlpha = clamp(max(farShadowAlpha, farRingPeak * 0.86), 0.0, 1.0);
+
+    // At far Milky Way overview distances, skip expensive raymarching while preserving the black hole silhouette
+    if (farFade >= 0.999) {
+      gl_FragColor = vec4(farRgb, farAlpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
 
     vec3 p = ro + rd * tStart;
     vec3 v = rd;
@@ -484,26 +502,27 @@ const BLACK_HOLE_FRAGMENT_SHADER = /* glsl */ `
       a = aNext;
     }
 
-    // Analytical razor-sharp primary photon ring + subtle outer golden Einstein halo (zero haze inside shadow)
-    float approxPixelB = max(camDist * 0.00135, 0.04);
-    float ringW = max(rsEff * 0.036, approxPixelB * 0.95);
+    // Analytical razor-sharp primary photon ring + crisp n=1 sub-ring gleam + outer Einstein halo
+    float ringW = max(rsEff * 0.034, approxPixelB * 0.92);
     float dCrit = (b - bCrit) / ringW;
+    float dSub = (b - bCrit * 1.024) / max(ringW * 0.58, 0.02);
     float nearPhotonSphere = 1.0 - smoothstep(rsEff * 1.55, rsEff * 3.15, minR);
     float ringPeak = exp(-dCrit * dCrit);
+    float subRing = exp(-dSub * dSub) * 0.48;
     float outsideOnly = smoothstep(-0.32, 0.14, dCrit);
-    float outerHalo = exp(-max(b - bCrit, 0.0) / max(rsEff * 0.22, 0.1)) * outsideOnly * 0.36;
+    float outerHalo = exp(-max(b - bCrit, 0.0) / max(rsEff * 0.21, 0.1)) * outsideOnly * 0.38;
 
-    // Gentle azimuthal plasma scintillation along photon sphere using 3D impact direction (seam-free)
+    // Animated azimuthal caustic scintillation along photon sphere using 3D impact direction (seam-free)
     vec3 roPerp = ro - rd * dot(ro, rd);
     vec3 perpNorm = roPerp / max(length(roPerp), 0.001);
-    vec2 ringNuv = rotate2d(perpNorm.xy + vec2(perpNorm.z * 0.6, -perpNorm.z * 0.4), uTime * 0.20);
-    float ringMod = 0.84 + 0.32 * vnoise(ringNuv * 4.8);
+    vec2 ringNuv = rotate2d(perpNorm.xy + vec2(perpNorm.z * 0.6, -perpNorm.z * 0.4), uTime * 0.28);
+    float caustic = 0.80 + 0.24 * vnoise(ringNuv * 5.2) + 0.16 * vnoise(ringNuv * 11.4 + vec2(uTime * 0.16, -uTime * 0.12));
 
-    float ringDoppler = mix(0.58, 1.60, smoothstep(-0.82, 0.82, prograde));
-    float ringStrength = (ringPeak * 2.65 + outerHalo * 1.05) * ringDoppler * ringMod * nearPhotonSphere;
+    float ringDoppler = mix(0.58, 1.62, smoothstep(-0.82, 0.82, prograde));
+    float ringStrength = ((ringPeak * 2.55 + subRing * 1.45) + outerHalo * 1.02) * ringDoppler * caustic * nearPhotonSphere;
     vec3 ringCol = photonRingColor(prograde, uSpectralMode) * ringStrength;
 
-    float ringAlpha = clamp((ringPeak * 0.92 + outerHalo * 0.34) * nearPhotonSphere * tAtClosest, 0.0, 1.0);
+    float ringAlpha = clamp(((ringPeak + subRing * 0.55) * 0.92 + outerHalo * 0.34) * nearPhotonSphere * tAtClosest, 0.0, 1.0);
     col += tAtClosest * ringCol;
 
     // Solid pitch-black event horizon occlusion (alpha = 1.0, zero background bleed)
@@ -519,11 +538,10 @@ const BLACK_HOLE_FRAGMENT_SHADER = /* glsl */ `
     }
     float outAlpha = clamp(bhAlpha, 0.0, 1.0);
 
-    // Smooth crossfade to whisper-soft warm amber core at Milky Way overview distances
+    // Smooth crossfade to analytic far-field black hole silhouette (keeps shadow & photon ring visible, no bright star-only dot)
     if (farFade > 0.001) {
-      vec3 gCol = clamp(distantCoreGlow(b / outerBase, uSpectralMode, camDist), vec3(0.0), vec3(0.32));
-      outRgb = mix(outRgb, gCol, farFade);
-      outAlpha = mix(outAlpha, 0.0, farFade);
+      outRgb = mix(outRgb, farRgb, farFade);
+      outAlpha = mix(outAlpha, farAlpha, farFade);
     }
 
     // Premultiplied-alpha output paired with CustomBlending(ONE, ONE_MINUS_SRC_ALPHA)

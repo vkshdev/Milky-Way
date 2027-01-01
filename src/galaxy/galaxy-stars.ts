@@ -42,10 +42,22 @@ const GALAXY_VERTEX_SHADER = /* glsl */ `
   varying vec4 vStellarParams;
   varying float vRadius;
   varying float vInfallFade;
+  varying float vTwinkle;
+
+  float hash13(vec3 p3) {
+    p3 = fract(p3 * 0.1031);
+    p3 += dot(p3, p3.zyx + 31.32);
+    return fract((p3.x + p3.y) * p3.z);
+  }
 
   void main() {
     vStellarParams = aStellarParams;
     vRadius = aOrbitalParams.x;
+
+    // Gentle per-star scintillation using sin-free hash (ANGLE-safe)
+    float sSeed = hash13(position.xyz * 0.37);
+    float sFreq = 0.8 + sSeed * 2.2;
+    vTwinkle = 0.86 + 0.14 * sin(uTime * sFreq + sSeed * 6.2831853);
 
     float omega = aOrbitalParams.y;
     float currentAngle = omega * uTime * 0.032;
@@ -105,6 +117,7 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
   varying vec4 vStellarParams;
   varying float vRadius;
   varying float vInfallFade;
+  varying float vTwinkle;
 
   vec3 blackbodyColor(float kelvin) {
     float t = clamp(kelvin, 2200.0, 42000.0) / 100.0;
@@ -124,13 +137,16 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
     float distSq = dot(coord, coord);
     if (distSq > 0.25) discard;
 
-    float core = exp(-58.0 * distSq);
-    float halo = exp(-20.0 * sqrt(max(distSq, 0.0)));
-    float alpha = (core * 0.92 + halo * 0.10) * uOpacity * vInfallFade;
+    float core = exp(-66.0 * distSq);
+    float halo = exp(-22.0 * sqrt(max(distSq, 0.0)));
+    float alpha = (core * 0.94 + halo * 0.09) * uOpacity * vInfallFade * vTwinkle;
 
     float temperature = vStellarParams.x;
     float luminosity = vStellarParams.y;
     vec3 starColor = blackbodyColor(temperature);
+    // Subtle core-to-arm richness (warm golden bulge vs crisp sapphire-white spiral arms)
+    float armFactor = smoothstep(1.8, 10.0, vRadius);
+    starColor = mix(starColor * vec3(1.06, 0.96, 0.84), starColor * vec3(0.95, 1.0, 1.08), armFactor * 0.45);
 
     if (uSpectralMode == 1) {
       starColor = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.90, 0.65), smoothstep(2200.0, 9000.0, temperature));
@@ -139,8 +155,10 @@ const GALAXY_FRAGMENT_SHADER = /* glsl */ `
       starColor = mix(vec3(0.08, 0.84, 1.0), vec3(0.95, 0.22, 0.85), coreProx);
     }
 
-    float lumBoost = clamp(0.68 + log2(luminosity + 1.0) * 0.26, 0.72, 1.55);
-    gl_FragColor = vec4(starColor * lumBoost, alpha * 0.85);
+    float lumBoost = clamp(0.66 + log2(max(luminosity + 1.0, 1.0)) * 0.22, 0.68, 1.38);
+    gl_FragColor = vec4(starColor * lumBoost * vTwinkle, alpha * 0.86);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 

@@ -11,6 +11,7 @@ import {
   createInterstellarDustLanes,
   createFermiBubbles,
   createDeepSkyBackdrop,
+  createAndromedaGalaxy,
   createGalacticHaloExtras,
   createGalacticCoreNebula,
   generateGalaxyTextureSet,
@@ -18,6 +19,7 @@ import {
   GALACTIC_CONSTANTS,
   type GalaxyTextureSet,
   type DeepSkyInstance,
+  type AndromedaInstance,
   type GalacticHaloExtrasInstance,
   type GalacticCoreNebulaInstance
 } from "./galaxy/index.ts";
@@ -81,7 +83,7 @@ export interface BodyVisualEntry {
   inclination: number;
 }
 
-type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet";
+type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core";
 
 const GALAXY_SCALE = 300.0;
 
@@ -168,7 +170,7 @@ const solarSystemGroup = new THREE.Group();
 solarSystemGroup.position.copy(solarGalacticPos);
 scene.add(solarSystemGroup);
 
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.15, 48000);
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.15, 78000);
 renderPass.camera = camera;
 
 const initialSolPreset = getGalacticViewPresets(GALAXY_SCALE).solSystem;
@@ -179,7 +181,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = true;
 controls.minDistance = 2.0;
-controls.maxDistance = 22000;
+controls.maxDistance = 42000;
 controls.target.copy(initialSolPreset.targetPosition);
 controls.update();
 
@@ -211,6 +213,7 @@ let asteroidBelt: AsteroidBeltInstance | null = null;
 let kuiperBelt: AsteroidBeltInstance | null = null;
 let cometsSystem: CometsSystemInstance | null = null;
 let deepSky: DeepSkyInstance | null = null;
+let andromedaGalaxy: AndromedaInstance | null = null;
 let haloExtras: GalacticHaloExtrasInstance | null = null;
 let deepSpaceObjects: DeepSpaceObjectsInstance | null = null;
 const planetMoonSystems: AttachedMoonSystem[] = [];
@@ -224,7 +227,7 @@ let orbitGuidesGroup: THREE.Group | null = null;
 let galaxyTextures: GalaxyTextureSet | null = null;
 
 let appViewMode: AppViewMode = "sol";
-let selectedBodyKey = "saturn"; // Matches Reference View 1 on launch
+let selectedBodyKey = "earth"; // Default startup planet per user preference
 let focusedPlanetKey: string | null = null;
 let orbitalPaused = false;
 let currentSpectralMode: 0 | 1 | 2 = 0;
@@ -892,17 +895,26 @@ function updateHUDReadouts(fpsText?: string): void {
   const btnGalaxy = document.querySelector("#btn-view-galaxy");
   const btnSgrA = document.querySelector("#btn-view-sgra");
 
+  const isM31Any = appViewMode === "andromeda" || appViewMode === "m31Core";
   btnSol?.classList.toggle("active", appViewMode === "sol" || appViewMode === "planet");
-  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy");
+  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy" || isM31Any);
   btnSgrA?.classList.toggle("active", appViewMode === "sgrA");
 
   if (sectorText) {
     sectorText.textContent =
-      appViewMode === "galaxy" ? "GALAXY VIEW" : appViewMode === "sgrA" ? "SAGITTARIUS A*" : "SOL SYSTEM";
+      appViewMode === "m31Core" ? "M31* CORE"
+      : appViewMode === "andromeda" ? "ANDROMEDA (M31)"
+      : appViewMode === "galaxy" ? "GALAXY VIEW"
+      : appViewMode === "sgrA" ? "SAGITTARIUS A*"
+      : "SOL SYSTEM";
   }
 
   if (scaleText) {
-    if (appViewMode === "galaxy") {
+    if (appViewMode === "m31Core") {
+      scaleText.textContent = "SCALE: ANDROMEDA CORE | 2.54M LY FROM SOL";
+    } else if (appViewMode === "andromeda") {
+      scaleText.textContent = "SCALE: ANDROMEDA M31 (220K LY) | 2.54M LY FROM SOL";
+    } else if (appViewMode === "galaxy") {
       scaleText.textContent = "SCALE: GALACTIC DISC (100K LY)";
     } else if (appViewMode === "planet" && focusedPlanetKey === "earth") {
       scaleText.textContent = "SCALE: EARTH-MOON SYSTEM | 1.00 AU";
@@ -930,9 +942,9 @@ function updateHUDReadouts(fpsText?: string): void {
     perfSep.style.display = showPerf ? "inline" : "none";
   }
 
-  // Hide left inspector on full Milky Way overview (exact Reference View 2!)
+  // Hide left inspector on full galaxy overviews (Milky Way, Andromeda M31 & M31* core — no side-panel additions)
   if (targetInspector) {
-    targetInspector.setVisible(appViewMode !== "galaxy");
+    targetInspector.setVisible(appViewMode !== "galaxy" && !isM31Any);
   }
 }
 
@@ -1039,12 +1051,13 @@ function focusPlanetCloseUp(key: string): void {
     : key === "earth" ? focusRadius * 3.4
     : key === "jupiter" ? focusRadius * 4.4
     : key === "voyager1" ? focusRadius * 3.6
+    : key === "jwst" ? focusRadius * 3.8
     : key === "haumea" ? focusRadius * 4.8
     : focusRadius * 4.0;
 
-  const camOffset = outward.clone().multiplyScalar(camDist * (key === "voyager1" ? -0.62 : 0.88))
-    .addScaledVector(tangent, camDist * (key === "voyager1" ? 0.72 : 0.42))
-    .addScaledVector(up, camDist * (key === "voyager1" ? 0.30 : 0.24));
+  const camOffset = outward.clone().multiplyScalar(camDist * (key === "voyager1" || key === "jwst" ? -0.62 : 0.88))
+    .addScaledVector(tangent, camDist * (key === "voyager1" || key === "jwst" ? 0.72 : 0.42))
+    .addScaledVector(up, camDist * (key === "voyager1" || key === "jwst" ? 0.30 : 0.24));
   const camPos = wp.clone().add(camOffset);
 
   // Shift target left in screen space so the hero planet stays clear of the left Inspector card
@@ -1074,6 +1087,42 @@ function focusPlanetCloseUp(key: string): void {
   updateHUDReadouts();
 }
 
+function triggerAndromedaView(): void {
+  if (!andromedaGalaxy || !scaleController) return;
+  appViewMode = "andromeda";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(false);
+  scaleController.flyTo(
+    "andromeda",
+    {
+      name: "Andromeda Galaxy (M31)",
+      cameraPosition: andromedaGalaxy.cameraPosition.clone(),
+      targetPosition: andromedaGalaxy.targetPosition.clone(),
+      description: "Full 3D barred spiral Andromeda Galaxy (M31) with M32, M110 & distant Milky Way."
+    },
+    2.1
+  );
+  updateHUDReadouts();
+}
+
+function triggerM31CoreView(): void {
+  if (!andromedaGalaxy || !scaleController) return;
+  appViewMode = "m31Core";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(false);
+  scaleController.flyTo(
+    "m31Core",
+    {
+      name: "M31* Double Nucleus Core",
+      cameraPosition: andromedaGalaxy.coreCameraPosition.clone(),
+      targetPosition: andromedaGalaxy.coreTargetPosition.clone(),
+      description: "Raymarched M31* black hole flanked by its eccentric P1/P2 double nucleus."
+    },
+    1.9
+  );
+  updateHUDReadouts();
+}
+
 function triggerViewTransition(targetKey: "sol" | "galaxy" | "sgrA", overrideSelectKey?: string): void {
   const presets = getGalacticViewPresets(GALAXY_SCALE);
   let preset;
@@ -1083,13 +1132,14 @@ function triggerViewTransition(targetKey: "sol" | "galaxy" | "sgrA", overrideSel
 
   appViewMode = targetKey;
   focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
 
   if (overrideSelectKey) {
     selectedBodyKey = overrideSelectKey;
   } else if (targetKey === "sgrA") {
     selectedBodyKey = "sgrA";
   } else if (targetKey === "sol" && selectedBodyKey === "sgrA") {
-    selectedBodyKey = "saturn";
+    selectedBodyKey = "earth";
   }
 
   if (targetInspector) {
@@ -1115,6 +1165,8 @@ function setSpectralMode(mode: 0 | 1 | 2): void {
   if (fermiBubbles) fermiBubbles.setSpectralMode(mode);
   if (deepSky) deepSky.setSpectralMode(mode);
   if (haloExtras) haloExtras.setSpectralMode(mode);
+  if (andromedaGalaxy) andromedaGalaxy.setSpectralMode(mode);
+  if (deepSpaceObjects) deepSpaceObjects.setSpectralMode(mode);
 
   if (galaxyBackdropGroup && galaxyTextures) {
     const map = mode === 1 ? galaxyTextures.infrared : mode === 2 ? galaxyTextures.radio : galaxyTextures.visible;
@@ -1142,11 +1194,30 @@ function wireRaycasting(): void {
 
   canvasEl.addEventListener("pointerup", (e) => {
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-    if (appViewMode === "galaxy") return;
 
     pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
+
+    // Clicking Andromeda M31 in the background from Milky Way flies straight to 3D Andromeda!
+    if (deepSky && appViewMode !== "andromeda" && appViewMode !== "m31Core") {
+      const m31Hits = raycaster.intersectObject(deepSky.andromedaHitTarget, false);
+      if (m31Hits.length > 0 && appViewMode === "galaxy") {
+        triggerAndromedaView();
+        return;
+      }
+    }
+
+    // Clicking the bright center of Andromeda flies straight into M31* double-nucleus core!
+    if (andromedaGalaxy && appViewMode === "andromeda") {
+      const coreHits = raycaster.intersectObject(andromedaGalaxy.coreHitTarget, false);
+      if (coreHits.length > 0) {
+        triggerM31CoreView();
+        return;
+      }
+    }
+
+    if (appViewMode === "galaxy" || appViewMode === "andromeda" || appViewMode === "m31Core") return;
 
     // Priority 1: Planets, Sun & Pluto (including Pluto's enlarged invisible hit sphere)
     const planetTargets: THREE.Object3D[] = [];
@@ -1212,7 +1283,16 @@ function wireRaycasting(): void {
         const key = beltHits[0].object.userData.bodyKey as string | undefined;
         if (key) {
           selectBody(key);
+          return;
         }
+      }
+    }
+
+    // Distant background fallback: clicking Andromeda M31 in the Sol sky flies straight to 3D Andromeda!
+    if (deepSky) {
+      const m31Hits = raycaster.intersectObject(deepSky.andromedaHitTarget, false);
+      if (m31Hits.length > 0) {
+        triggerAndromedaView();
       }
     }
   });
@@ -1236,6 +1316,8 @@ function wireEvents(): void {
     if (e.key === "1") triggerViewTransition("sol");
     if (e.key === "2") triggerViewTransition("galaxy");
     if (e.key === "3") triggerViewTransition("sgrA");
+    if (e.key === "4") triggerAndromedaView();
+    if (e.key === "5") triggerM31CoreView();
     if (e.key === "e" || e.key === "E") focusPlanetCloseUp("earth");
     if (e.key === "s" || e.key === "S") selectBody("saturn");
     if (e.key === "0") selectBody("sun");
@@ -1282,12 +1364,18 @@ async function start(): Promise<void> {
   });
   scene.add(milkyWay.group);
 
+  andromedaGalaxy = createAndromedaGalaxy(GALAXY_SCALE);
+  andromedaGalaxy.setTier(perfManager.getTier());
+  andromedaGalaxy.group.visible = false;
+  scene.add(andromedaGalaxy.group);
+
   haloExtras = createGalacticHaloExtras(GALAXY_SCALE, galaxyTextures.starSprite);
   scene.add(haloExtras.group);
 
   perfManager.onTierChange = (tier, config) => {
     const dpr = Math.min(window.devicePixelRatio || 1, config.maxPixelRatio);
     if (milkyWay) milkyWay.setDrawCount(config.starCount);
+    if (andromedaGalaxy) andromedaGalaxy.setTier(tier);
     if (deepSky) deepSky.setTier(tier);
     if (coreNebula) coreNebula.setTier(tier);
     if (deepSpaceObjects) deepSpaceObjects.setTier(tier);
@@ -1413,19 +1501,30 @@ async function start(): Promise<void> {
     }
 
     // Smooth non-overlapping handoff far past Neptune & Outer Kuiper Belt (1150 -> 2400)
-    const isGalaxyMacro = appViewMode === "galaxy" || transitionProgress > 0.90;
-    const showMacroLayers = isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48;
-    solarSystemGroup.visible = !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
+    const isAndromeda = appViewMode === "andromeda" || appViewMode === "m31Core";
+    const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && transitionProgress > 0.90);
+    const showMacroLayers = !isAndromeda && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
+    solarSystemGroup.visible = !isAndromeda && !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
+
+    if (isAndromeda && camera.far < 78000) {
+      camera.far = 78000;
+      camera.updateProjectionMatrix();
+    }
 
     const macroFadeIn = isGalaxyMacro || appViewMode === "sgrA"
       ? 1.0
       : THREE.MathUtils.clamp((transitionProgress - 0.48) / 0.36, 0, 1);
 
+    if (andromedaGalaxy) {
+      andromedaGalaxy.group.visible = isAndromeda;
+      if (isAndromeda) andromedaGalaxy.update(elapsed, camera.position, true);
+    }
     if (milkyWay) {
-      milkyWay.group.visible = showMacroLayers;
-      if (showMacroLayers) {
-        milkyWay.setDiscIntensity((appViewMode === "galaxy" ? 0.96 : 0.72) * macroFadeIn);
-        milkyWay.setOpacity(0.92 * macroFadeIn);
+      milkyWay.group.visible = showMacroLayers || isAndromeda;
+      if (milkyWay.group.visible) {
+        const mFade = isAndromeda ? (appViewMode === "m31Core" ? 0.32 : 0.90) : macroFadeIn;
+        milkyWay.setDiscIntensity((appViewMode === "galaxy" ? 0.96 : isAndromeda ? 0.88 : 0.72) * mFade);
+        milkyWay.setOpacity(0.92 * mFade);
         milkyWay.update(elapsed);
       }
     }
@@ -1517,10 +1616,12 @@ async function start(): Promise<void> {
       deepSpaceObjects.group.visible = appViewMode === "sol" || appViewMode === "planet";
       if (solarSystemGroup.visible) {
         const sunE = getBodyEntry("sun");
+        const earthE = getBodyEntry("earth");
         const sunW = new THREE.Vector3();
         if (sunE) sunE.root.getWorldPosition(sunW);
         else sunW.copy(solarSystemGroup.position);
-        deepSpaceObjects.update(delta, elapsed, sunW, orbitalPaused);
+        const camDistToSun = camera.position.distanceTo(solarSystemGroup.position);
+        deepSpaceObjects.update(delta, elapsed, sunW, orbitalPaused, earthE?.root.position, camDistToSun);
       }
     }
 
@@ -1553,7 +1654,7 @@ async function start(): Promise<void> {
     if (galacticRadar && (frameIndex % 4 === 0)) {
       galacticRadar.render(camera, controls.target, elapsed);
     }
-    if (previewRenderer && appViewMode !== "galaxy" && (frameIndex % 3 === 0)) {
+    if (previewRenderer && appViewMode !== "galaxy" && !isAndromeda && (frameIndex % 3 === 0)) {
       previewRenderer.render(elapsed, delta * 3);
     }
 

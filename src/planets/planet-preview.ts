@@ -7,7 +7,7 @@ import {
   createPlanetRingMaterial,
   createSunMaterial
 } from "./planet-shaders.ts";
-import { buildVoyagerProbeMesh } from "./deep-space-objects.ts";
+import { buildJWSTProbeMesh, buildVoyagerProbeMesh } from "./deep-space-objects.ts";
 
 export interface PreviewTextures {
   earth: EarthTextureBundle;
@@ -34,7 +34,7 @@ export class PlanetPreviewRenderer {
   private bodies: Map<string, THREE.Group> = new Map();
   private sunMat: THREE.ShaderMaterial | null = null;
   private sgrAMat: THREE.ShaderMaterial | null = null;
-  private activeKey = "saturn";
+  private activeKey = "earth";
   private spinY = 0;
 
   constructor(canvas: HTMLCanvasElement, textures: PreviewTextures) {
@@ -324,6 +324,16 @@ export class PlanetPreviewRenderer {
       return wrapper;
     });
 
+    // James Webb Space Telescope (L2) portrait
+    this.buildBody("jwst", () => {
+      const wrapper = new THREE.Group();
+      const jwst = buildJWSTProbeMesh(0.88);
+      jwst.name = "spin";
+      jwst.rotation.set(0.28, -0.42, 0);
+      wrapper.add(jwst);
+      return wrapper;
+    });
+
     // Sgr A* portrait — Ref 1 matched fibrous gravitationally-lensed black hole shader
     this.buildBody("sgrA", () => {
       const g = new THREE.Group();
@@ -563,7 +573,7 @@ export class PlanetPreviewRenderer {
       return g;
     });
 
-    this.setTarget("saturn");
+    this.setTarget("earth");
   }
 
   private buildBody(key: string, builder: () => THREE.Group): void {
@@ -574,7 +584,7 @@ export class PlanetPreviewRenderer {
   }
 
   public setTarget(key: string): void {
-    this.activeKey = this.bodies.has(key) ? key : "saturn";
+    this.activeKey = this.bodies.has(key) ? key : "earth";
     this.bodies.forEach((group, k) => {
       group.visible = k === this.activeKey;
     });
@@ -583,6 +593,7 @@ export class PlanetPreviewRenderer {
       this.activeKey === "saturn" ||
       this.activeKey === "haumea" ||
       this.activeKey === "voyager1" ||
+      this.activeKey === "jwst" ||
       this.activeKey.startsWith("belt-") ||
       this.activeKey.startsWith("comet-")
     ) {

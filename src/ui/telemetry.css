@@ -124,18 +124,30 @@
 /* ================= Left Edge: Planet Inspector Card ================= */
 .target-inspector-card {
   position: absolute;
-  top: 20px;
-  left: 20px;
-  width: 266px;
-  max-height: calc(100vh - 88px);
-  padding: 18px 18px 14px;
+  top: 14px;
+  left: 14px;
+  width: 218px;
+  max-height: calc(100vh - 80px);
+  padding: 12px 13px 10px;
   z-index: 80;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  transition: opacity 0.32s ease, transform 0.32s ease;
+  gap: 7px;
+  transition: opacity 0.28s ease, transform 0.28s ease, width 0.22s ease, padding 0.22s ease;
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+.target-inspector-card.inspector-collapsed {
+  width: auto;
+  min-width: 146px;
+  padding: 8px 10px 8px 12px;
+  gap: 0;
+}
+
+.target-inspector-card.inspector-collapsed > :not(.inspector-header),
+.target-inspector-card.inspector-collapsed .inspector-subtitle {
+  display: none;
 }
 
 .target-inspector-card::-webkit-scrollbar {
@@ -145,13 +157,44 @@
 .inspector-header {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+}
+
+.inspector-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-toggle-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-white-bright);
+  font-family: var(--hud-font-mono);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.inspector-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.65);
 }
 
 .inspector-title {
   margin: 0;
   font-family: var(--hud-font-display);
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 500;
   letter-spacing: 0.06em;
   line-height: 1.08;
@@ -161,16 +204,16 @@
 .inspector-subtitle {
   margin: 0;
   font-family: var(--hud-font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
+  font-size: 9px;
+  letter-spacing: 0.11em;
   color: var(--hud-gray);
 }
 
 .inspector-portrait-wrap {
   position: relative;
-  width: 186px;
-  height: 186px;
-  margin: 4px auto 2px;
+  width: 136px;
+  height: 136px;
+  margin: 2px auto 1px;
   padding: 0;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, rgba(12, 16, 26, 0.92) 60%, rgba(4, 6, 12, 0.98) 100%);
@@ -213,7 +256,7 @@
 
 .compare-orb-box {
   position: relative;
-  height: 58px;
+  height: 42px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -236,12 +279,12 @@
 }
 
 .compare-label {
-  font-size: 9.5px;
-  letter-spacing: 0.09em;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
   color: rgba(244, 244, 246, 0.86);
   text-align: center;
   white-space: pre-line;
-  line-height: 1.22;
+  line-height: 1.2;
 }
 
 .inspector-divider {
@@ -254,25 +297,25 @@
 .inspector-metrics {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  row-gap: 10px;
-  column-gap: 12px;
+  row-gap: 7px;
+  column-gap: 10px;
 }
 
 .metric-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .metric-label {
-  font-size: 9px;
-  letter-spacing: 0.11em;
+  font-size: 8px;
+  letter-spacing: 0.1em;
   color: var(--hud-gray);
 }
 
 .metric-value {
-  font-size: 13px;
-  letter-spacing: 0.03em;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
   color: var(--hud-white-bright);
   font-variant-numeric: tabular-nums;
 }
@@ -303,15 +346,15 @@
 .comp-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
   color: rgba(244, 244, 246, 0.92);
 }
 
 .inspector-caption {
   margin: 0;
-  font-size: 10.5px;
-  line-height: 1.48;
+  font-size: 9.5px;
+  line-height: 1.4;
   color: rgba(226, 232, 240, 0.85);
 }
 
@@ -319,14 +362,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
-  padding-top: 2px;
+  gap: 1px;
+  padding-top: 1px;
 }
 
 .planet-orb-btn {
   position: relative;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 50%;
@@ -350,8 +393,8 @@
 
 .planet-orb-sphere {
   position: relative;
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   display: block;
   box-shadow: inset -3px -2px 5px rgba(0, 0, 0, 0.55);
@@ -361,8 +404,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 22px;
-  height: 6px;
+  width: 19px;
+  height: 5px;
   border: 1.5px solid rgba(235, 217, 178, 0.85);
   border-radius: 50%;
   transform: translate(-50%, -50%) rotate(-18deg);

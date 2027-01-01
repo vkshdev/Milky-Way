@@ -569,6 +569,32 @@ export const CELESTIAL_DATABASE: Record<string, CelestialBodyData> = {
     axialTiltDeg: 0,
     dotGradient: "radial-gradient(circle at 38% 35%, #fff0c2 0%, #d4a646 58%, #3c2f18 100%)",
     scalePill: "SCALE: VOYAGER 1 | INTERSTELLAR SPACE"
+  },
+  jwst: {
+    key: "jwst",
+    meshName: "Probe_JWST",
+    title: "JAMES WEBB (L2)",
+    subtitle: "SPACE TELESCOPE • SUN–EARTH L2",
+    compareLeftLabel: "MIRROR\n(6.5 m)",
+    compareLeftKey: "sun",
+    compareLeftRatio: 0.30,
+    compareRightLabel: "SHIELD\n(21×14 m)",
+    compareRightKey: "earth",
+    compareRightRatio: 0.66,
+    metrics: [
+      { label: "LOCATION", value: "L2 HALO" },
+      { label: "FROM EARTH", value: "1.5M km" },
+      { label: "LAUNCHED", value: "DEC 2021" },
+      { label: "SPECTRUM", value: "NEAR/MID IR" }
+    ],
+    composition: [
+      { label: "GOLD-COATED Be 62%", percent: 62, color: "#e6b84c" },
+      { label: "KAPTON SHIELD 38%", percent: 38, color: "#b6c2d6" }
+    ],
+    caption: "Orbiting Sun–Earth Lagrange point L2 behind Earth, shielded from solar heat.",
+    axialTiltDeg: 0,
+    dotGradient: "radial-gradient(circle at 38% 35%, #fff4b8 0%, #e0ab3c 55%, #4a3714 100%)",
+    scalePill: "SCALE: JWST | SUN–EARTH L2 HALO ORBIT"
   }
 };
 
