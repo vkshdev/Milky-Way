@@ -36,6 +36,7 @@ import {
   createPlanetMoons,
   createCometsSystem,
   createDeepSpaceObjects,
+  createProximaCentauriSystem,
   createAtmosphereMaterial,
   createEarthCloudsMaterial,
   createEarthMaterial,
@@ -48,6 +49,7 @@ import {
   type AttachedMoonSystem,
   type CometsSystemInstance,
   type DeepSpaceObjectsInstance,
+  type ProximaSystemInstance,
   type EarthTextureBundle,
   type PlanetTextureBundle
 } from "./planets/index.ts";
@@ -84,7 +86,7 @@ export interface BodyVisualEntry {
   moonSystem?: AttachedMoonSystem;
 }
 
-type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core";
+type AppViewMode = "sol" | "galaxy" | "sgrA" | "planet" | "andromeda" | "m31Core" | "proxima";
 
 const GALAXY_SCALE = 300.0;
 
@@ -220,6 +222,7 @@ let deepSky: DeepSkyInstance | null = null;
 let andromedaGalaxy: AndromedaInstance | null = null;
 let haloExtras: GalacticHaloExtrasInstance | null = null;
 let deepSpaceObjects: DeepSpaceObjectsInstance | null = null;
+let proximaSystem: ProximaSystemInstance | null = null;
 const planetMoonSystems: AttachedMoonSystem[] = [];
 let galaxyBackdropGroup: THREE.Group | null = null;
 let horizonSgrAMat: THREE.ShaderMaterial | null = null;
@@ -813,7 +816,8 @@ const _glareOcclVec = new THREE.Vector3();
 
 function computeCameraGlareTarget(
   showMacroLayers: boolean,
-  isAndromeda: boolean
+  isAndromeda: boolean,
+  isProxima: boolean
 ): { intensity: number; uv: THREE.Vector2; color: string; holeRadius: number } {
   camera.getWorldDirection(_glareCamFwd);
   let hasSource = false;
@@ -822,7 +826,14 @@ function computeCameraGlareTarget(
   let holeRadius = 0.0;
   let distFade = 1.0;
 
-  if (solarSystemGroup.visible) {
+  if (isProxima && proximaSystem) {
+    proximaSystem.getStarWorldPosition(_glareSourceWorld);
+    hasSource = true;
+    maxDist = _glareSourceWorld.distanceTo(camera.position);
+    distFade = THREE.MathUtils.lerp(0.76, 0.34, THREE.MathUtils.clamp((maxDist - 18) / 140, 0, 1));
+    color = currentSpectralMode === 2 ? "#6ee2ff" : "#ff9b5e";
+    holeRadius = 0.0;
+  } else if (solarSystemGroup.visible) {
     const sunE = getBodyEntry("sun");
     if (sunE) {
       sunE.root.getWorldPosition(_glareSourceWorld);
@@ -868,9 +879,21 @@ function computeCameraGlareTarget(
     return { intensity: 0, uv: _glareUv, color, holeRadius: 0 };
   }
 
-  // Smoothly dim Sun glare if a planet sits directly in front of the Sun along the camera ray
+  // Smoothly dim star glare if a planet sits directly in front of the star along the camera ray
   let occlusion = 1.0;
-  if (solarSystemGroup.visible) {
+  if (isProxima && proximaSystem) {
+    for (const body of proximaSystem.getOcclusionBodies()) {
+      _glareOcclVec.copy(body.worldPos).sub(camera.position);
+      const proj = _glareOcclVec.dot(_glareToSrc);
+      if (proj > 0 && proj < maxDist) {
+        const perpSq = Math.max(0, _glareOcclVec.lengthSq() - proj * proj);
+        if (perpSq < body.radius * body.radius) {
+          const edge = Math.sqrt(perpSq) / body.radius;
+          occlusion = Math.min(occlusion, THREE.MathUtils.smoothstep(edge, 0.65, 1.0));
+        }
+      }
+    }
+  } else if (solarSystemGroup.visible) {
     for (const entry of bodyEntries) {
       if (entry.key === "sun" || entry.key === "moon") continue;
       entry.root.getWorldPosition(_glarePlanetWorld);
@@ -975,7 +998,7 @@ function updateSolarPositions(delta: number, elapsed: number): void {
 }
 
 function getGalaxyOverviewAnchors(): LabelAnchor[] {
-  return [
+  const anchors: LabelAnchor[] = [
     { key: "core", text: "SGR A*", worldPos: new THREE.Vector3(0, 8, 0), style: "core", interactive: true },
     {
       key: "sol-spur",
@@ -986,6 +1009,17 @@ function getGalaxyOverviewAnchors(): LabelAnchor[] {
       interactive: true
     }
   ];
+  if (proximaSystem) {
+    anchors.push({
+      key: "proxima",
+      text: "PROXIMA",
+      subtext: "(4.24 LY)",
+      worldPos: proximaSystem.beaconPosition.clone(),
+      style: "arm-right",
+      interactive: true
+    });
+  }
+  return anchors;
 }
 
 function updateSceneLabels(): void {
@@ -1012,13 +1046,15 @@ function updateHUDReadouts(fpsText?: string): void {
   const btnSgrA = document.querySelector("#btn-view-sgra");
 
   const isM31Any = appViewMode === "andromeda" || appViewMode === "m31Core";
+  const isProxima = appViewMode === "proxima";
   btnSol?.classList.toggle("active", appViewMode === "sol" || appViewMode === "planet");
-  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy" || isM31Any);
+  btnGalaxy?.classList.toggle("active", appViewMode === "galaxy" || isM31Any || isProxima);
   btnSgrA?.classList.toggle("active", appViewMode === "sgrA");
 
   if (sectorText) {
     sectorText.textContent =
-      appViewMode === "m31Core" ? "M31* CORE"
+      isProxima ? "PROXIMA SYSTEM"
+      : appViewMode === "m31Core" ? "M31* CORE"
       : appViewMode === "andromeda" ? "ANDROMEDA (M31)"
       : appViewMode === "galaxy" ? "GALAXY VIEW"
       : appViewMode === "sgrA" ? "SAGITTARIUS A*"
@@ -1026,7 +1062,9 @@ function updateHUDReadouts(fpsText?: string): void {
   }
 
   if (scaleText) {
-    if (appViewMode === "m31Core") {
+    if (isProxima) {
+      scaleText.textContent = "SCALE: PROXIMA SYSTEM | 4.24 LY FROM EARTH";
+    } else if (appViewMode === "m31Core") {
       scaleText.textContent = "SCALE: ANDROMEDA CORE | 2.54M LY FROM SOL";
     } else if (appViewMode === "andromeda") {
       scaleText.textContent = "SCALE: ANDROMEDA M31 (220K LY) | 2.54M LY FROM SOL";
@@ -1058,9 +1096,9 @@ function updateHUDReadouts(fpsText?: string): void {
     perfSep.style.display = showPerf ? "inline" : "none";
   }
 
-  // Hide left inspector on full galaxy overviews (Milky Way, Andromeda M31 & M31* core — no side-panel additions)
+  // Hide left inspector on full galaxy overviews & Proxima system (no side-panel edits)
   if (targetInspector) {
-    targetInspector.setVisible(appViewMode !== "galaxy" && !isM31Any);
+    targetInspector.setVisible(appViewMode !== "galaxy" && !isM31Any && !isProxima);
   }
 }
 
@@ -1239,6 +1277,24 @@ function triggerM31CoreView(): void {
   updateHUDReadouts();
 }
 
+function triggerProximaView(): void {
+  if (!proximaSystem || !scaleController) return;
+  appViewMode = "proxima";
+  focusedPlanetKey = null;
+  if (deepSky) deepSky.setAndromedaSpriteVisible(true);
+  scaleController.flyTo(
+    "proxima",
+    {
+      name: "Proxima Centauri System",
+      cameraPosition: proximaSystem.cameraPosition.clone(),
+      targetPosition: proximaSystem.targetPosition.clone(),
+      description: "M5.5Ve red dwarf star with Proxima d, b (habitable zone), c, and Alpha Centauri A/B."
+    },
+    1.8
+  );
+  updateHUDReadouts();
+}
+
 function triggerViewTransition(targetKey: "sol" | "galaxy" | "sgrA", overrideSelectKey?: string): void {
   const presets = getGalacticViewPresets(GALAXY_SCALE);
   let preset;
@@ -1283,6 +1339,7 @@ function setSpectralMode(mode: 0 | 1 | 2): void {
   if (haloExtras) haloExtras.setSpectralMode(mode);
   if (andromedaGalaxy) andromedaGalaxy.setSpectralMode(mode);
   if (deepSpaceObjects) deepSpaceObjects.setSpectralMode(mode);
+  if (proximaSystem) proximaSystem.setSpectralMode(mode);
 
   if (galaxyBackdropGroup && galaxyTextures) {
     const map = mode === 1 ? galaxyTextures.infrared : mode === 2 ? galaxyTextures.radio : galaxyTextures.visible;
@@ -1333,7 +1390,7 @@ function wireRaycasting(): void {
       }
     }
 
-    if (appViewMode === "galaxy" || appViewMode === "andromeda" || appViewMode === "m31Core") return;
+    if (appViewMode === "galaxy" || appViewMode === "andromeda" || appViewMode === "m31Core" || appViewMode === "proxima") return;
 
     // Priority 1: Planets, Sun & Pluto (including Pluto's enlarged invisible hit sphere)
     const planetTargets: THREE.Object3D[] = [];
@@ -1434,6 +1491,7 @@ function wireEvents(): void {
     if (e.key === "3") triggerViewTransition("sgrA");
     if (e.key === "4") triggerAndromedaView();
     if (e.key === "5") triggerM31CoreView();
+    if (e.key === "6") triggerProximaView();
     if (e.key === "e" || e.key === "E") focusPlanetCloseUp("earth");
     if (e.key === "s" || e.key === "S") selectBody("saturn");
     if (e.key === "0") selectBody("sun");
@@ -1545,6 +1603,14 @@ async function start(): Promise<void> {
   deepSpaceObjects.setTier(perfManager.getTier());
   solarSystemGroup.add(deepSpaceObjects.group);
 
+  proximaSystem = createProximaCentauriSystem(
+    solarGalacticPos,
+    galaxyTextures.starSprite,
+    galaxyTextures.coronaSprite
+  );
+  proximaSystem.group.visible = false;
+  scene.add(proximaSystem.group);
+
   buildSolarBodies(metadata, planetTextures, galaxyTextures.coronaSprite, galaxyTextures.starSprite);
   updateSolarPositions(0, 0);
 
@@ -1590,6 +1656,7 @@ async function start(): Promise<void> {
       onLabelClick: (key) => {
         if (key === "core") triggerViewTransition("sgrA");
         else if (key === "sol-spur") triggerViewTransition("sol");
+        else if (key === "proxima") triggerProximaView();
         else if (key === "moon") focusPlanetCloseUp("earth");
         else if (selectedBodyKey === key && appViewMode === "sol") focusPlanetCloseUp(key);
         else selectBody(key);
@@ -1621,13 +1688,26 @@ async function start(): Promise<void> {
     updateViewFrustum();
 
     // Scale + camera-frustum visibility culling: only render/update objects inside view cone & scale
+    const isProxima = appViewMode === "proxima";
     const isAndromeda = appViewMode === "andromeda" || appViewMode === "m31Core";
-    const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && transitionProgress > 0.90);
-    const showMacroLayers = !isAndromeda && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
-    solarSystemGroup.visible = !isAndromeda && !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
+    const isGalaxyMacro = appViewMode === "galaxy" || (!isAndromeda && !isProxima && transitionProgress > 0.90);
+    const showMacroLayers = !isAndromeda && !isProxima && (isGalaxyMacro || appViewMode === "sgrA" || transitionProgress >= 0.48);
+    solarSystemGroup.visible = !isAndromeda && !isProxima && !isGalaxyMacro && appViewMode !== "sgrA" && transitionProgress < 0.46;
+
+    if (proximaSystem) {
+      proximaSystem.group.visible = isProxima;
+      if (isProxima) {
+        proximaSystem.update(delta, elapsed, orbitalPaused, bloomPass.enabled);
+      }
+    }
 
     if (isAndromeda && camera.far < 78000) {
       camera.far = 78000;
+      camera.updateProjectionMatrix();
+      updateViewFrustum();
+    }
+    if (isProxima && camera.near > 0.35) {
+      camera.near = 0.25;
       camera.updateProjectionMatrix();
       updateViewFrustum();
     }
@@ -1808,13 +1888,13 @@ async function start(): Promise<void> {
     if (galacticRadar && (frameIndex % 4 === 0)) {
       galacticRadar.render(camera, controls.target, elapsed);
     }
-    if (previewRenderer && appViewMode !== "galaxy" && !isAndromeda && (frameIndex % 3 === 0)) {
+    if (previewRenderer && appViewMode !== "galaxy" && !isAndromeda && !isProxima && (frameIndex % 3 === 0)) {
       previewRenderer.render(elapsed, delta * 3);
     }
 
     updateSceneLabels();
     if (bloomPass.enabled) {
-      const glareTarget = computeCameraGlareTarget(showMacroLayers, isAndromeda);
+      const glareTarget = computeCameraGlareTarget(showMacroLayers, isAndromeda, isProxima);
       glareController.update(
         glareTarget.intensity,
         glareTarget.uv,

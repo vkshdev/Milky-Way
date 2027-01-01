@@ -7,3 +7,4 @@ export * from "./moons-system.ts";
 export * from "./comets.ts";
 export * from "./planet-preview.ts";
 export * from "./deep-space-objects.ts";
+export * from "./proxima-system.ts";
